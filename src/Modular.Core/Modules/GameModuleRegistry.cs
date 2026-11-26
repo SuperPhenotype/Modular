@@ -45,6 +45,7 @@ public sealed class GameModuleRegistry
         Register(new BaldursGate3GameModule(factory, categories));
         Register(new EnshroudedGameModule(factory));
         Register(new Fallout4GameModule(factory));
+        Register(new ScarsAboveGameModule(factory));
     }
 
     /// <summary>

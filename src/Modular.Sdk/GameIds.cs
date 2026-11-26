@@ -24,4 +24,10 @@ public static class GameIds
 
     /// <summary>Fallout 4 (Steam AppID 377160).</summary>
     public const string Fallout4 = "fallout4";
+
+    /// <summary>Scars Above (Steam AppID 1196090).</summary>
+    public const string ScarsAbove = "scarsabove";
+
+    /// <summary>V Rising (Steam AppID 1604030).</summary>
+    public const string VRising = "vrising";
 }

@@ -161,6 +161,15 @@ public static class PackageTypes
     /// </summary>
     public const string Bg3ScriptExtender = "bg3.script_extender";
 
+    /// <summary>UE4SS, the Unreal script loader, in <c>Binaries/Win64/</c>.</summary>
+    public const string UeUe4ss = "ue.ue4ss";
+
+    /// <summary>A UE4SS Lua or C++ mod in <c>Binaries/Win64/ue4ss/Mods/&lt;name&gt;/</c>.</summary>
+    public const string UeUe4ssMod = "ue.ue4ss_mod";
+
+    /// <summary>A Blueprint mod pak in <c>Content/Paks/LogicMods/</c>, loaded by UE4SS's BPModLoaderMod.</summary>
+    public const string UeLogicMod = "ue.logic_mod";
+
     /// <summary>A Fallout 4 plugin (<c>.esp</c>, <c>.esm</c>, <c>.esl</c>) in <c>Data/</c>.</summary>
     public const string Fo4Plugin = "fo4.plugin";
 

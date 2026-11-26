@@ -118,7 +118,8 @@ public sealed class DeploymentResult
 /// Deliberately generic rather than per-module: every loader in this family works the same
 /// way, by shipping a DLL named after a system library next to the game executable. RED4ext
 /// and CET use <c>winmm</c>/<c>version</c>, BepInEx uses <c>winhttp</c>, FF7R hooks use
-/// <c>dxgi</c>/<c>xinput1_3</c>/<c>dinput8</c>, and DXVK uses <c>d3d11</c>/<c>dxgi</c>.
+/// <c>dxgi</c>/<c>xinput1_3</c>/<c>dinput8</c>, DXVK uses <c>d3d11</c>/<c>dxgi</c>, and
+/// UE4SS 3 uses <c>dwmapi</c>.
 /// </remarks>
 public static class ProxyDllDetector
 {
@@ -128,7 +129,7 @@ public static class ProxyDllDetector
     public static IReadOnlyList<string> KnownProxyNames { get; } =
     [
         "winmm", "version", "winhttp", "dxgi", "d3d11", "dinput8", "xinput1_3", "dsound",
-        "dwrite"
+        "dwrite", "dwmapi"
     ];
 
     /// <summary>
