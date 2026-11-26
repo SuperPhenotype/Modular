@@ -46,6 +46,7 @@ public sealed class GameModuleRegistry
         Register(new EnshroudedGameModule(factory));
         Register(new Fallout4GameModule(factory));
         Register(new ScarsAboveGameModule(factory));
+        Register(new VRisingGameModule(factory));
     }
 
     /// <summary>

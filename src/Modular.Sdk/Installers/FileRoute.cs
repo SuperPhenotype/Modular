@@ -161,6 +161,12 @@ public static class PackageTypes
     /// </summary>
     public const string Bg3ScriptExtender = "bg3.script_extender";
 
+    /// <summary>BepInEx itself (its core, doorstop and proxy DLL), in the game folder.</summary>
+    public const string BepInExCore = "bepinex.core";
+
+    /// <summary>A BepInEx plugin, config or patcher under <c>BepInEx/</c>, or game data a plugin mod ships.</summary>
+    public const string BepInExPlugin = "bepinex.plugin";
+
     /// <summary>UE4SS, the Unreal script loader, in <c>Binaries/Win64/</c>.</summary>
     public const string UeUe4ss = "ue.ue4ss";
 
