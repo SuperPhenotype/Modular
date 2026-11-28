@@ -14,7 +14,10 @@ public enum SnapshotTrigger
 {
     Manual,
     AutoInstall,
-    AutoUninstall
+    AutoUninstall,
+
+    /// <summary>Saved when leaving a profile, or made to start one.</summary>
+    Profile
 }
 
 /// <summary>
@@ -34,6 +37,12 @@ public class SnapshotRecord
 
     /// <summary>The game build the snapshot was taken on (null for snapshots older than build stamps).</summary>
     public Modular.Core.Depots.BuildStamp? Build { get; set; }
+
+    /// <summary>
+    /// The game whose deployed mod set the snapshot holds. Set, the snapshot restores that mod
+    /// set, even an empty one; null for snapshots of games Modular deploys no mod set for.
+    /// </summary>
+    public string? GameKey { get; set; }
 }
 
 /// <summary>
@@ -234,6 +243,7 @@ public class SnapshotManager
         {
             SnapshotTrigger.AutoInstall => "auto_install",
             SnapshotTrigger.AutoUninstall => "auto_uninstall",
+            SnapshotTrigger.Profile => "profile",
             _ => "manual"
         };
 
@@ -268,9 +278,10 @@ public class SnapshotManager
             {
                 cmd.Transaction = (SqliteTransaction)transaction;
                 cmd.CommandText = """
-                    INSERT INTO snapshot (snapshot_id, game_appid, game_name, game_install_path, name, description, trigger, created_at_utc, mod_count, build_json)
-                    VALUES (@id, @appid, @game_name, @path, @name, @desc, @trigger, @created, @count, @build)
+                    INSERT INTO snapshot (snapshot_id, game_appid, game_name, game_install_path, name, description, trigger, created_at_utc, mod_count, build_json, game_key)
+                    VALUES (@id, @appid, @game_name, @path, @name, @desc, @trigger, @created, @count, @build, @gameKey)
                     """;
+                cmd.Parameters.AddWithValue("@gameKey", (object?)gameKey ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@build", (object?)build?.ToJson() ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@id", snapshotId);
                 cmd.Parameters.AddWithValue("@appid", gameAppId);
@@ -353,7 +364,8 @@ public class SnapshotManager
                 Trigger = trigger,
                 CreatedAtUtc = createdAt,
                 ModCount = modCount,
-                Build = build
+                Build = build,
+                GameKey = gameKey
             };
         }
         catch
@@ -495,16 +507,29 @@ public class SnapshotManager
     }
 
     /// <summary>
-    /// Deletes a snapshot and its entries (cascade).
+    /// Deletes a snapshot, its entries and its mod set.
     /// </summary>
+    /// <exception cref="InvalidOperationException">A profile points at it: it is that profile's state.</exception>
     public async Task<bool> DeleteSnapshotAsync(string snapshotId, CancellationToken ct = default)
     {
         var connection = await _database.GetConnectionAsync();
 
-        // Delete entries first (in case FK cascade isn't enabled)
-        await using (var cmd = connection.CreateCommand())
+        await using (var check = connection.CreateCommand())
         {
-            cmd.CommandText = "DELETE FROM snapshot_entry WHERE snapshot_id = @id";
+            check.CommandText = "SELECT name FROM profile WHERE snapshot_id = @id LIMIT 1";
+            check.Parameters.AddWithValue("@id", snapshotId);
+            if (await check.ExecuteScalarAsync(ct) is string profile)
+            {
+                throw new InvalidOperationException(
+                    $"This snapshot is the profile \"{profile}\"'s current state. Delete the profile, or attach another snapshot to it, first.");
+            }
+        }
+
+        // Delete entries first (in case FK cascade isn't enabled)
+        foreach (var table in new[] { "snapshot_entry", "snapshot_game_mod" })
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = $"DELETE FROM {table} WHERE snapshot_id = @id";
             cmd.Parameters.AddWithValue("@id", snapshotId);
             await cmd.ExecuteNonQueryAsync(ct);
         }
@@ -541,9 +566,11 @@ public class SnapshotManager
         // set in one transaction, re-stage anything missing without deploying, then deploy
         // exactly once. Replaying it changeset by changeset would purge and redeploy N
         // times and make every intermediate state visible on disk.
+        // A snapshot that names its game holds that game's mod set, even an empty one.
         var managedMods = await GetSnapshotGameModsAsync(snapshotId, ct);
-        if (managedMods.Count > 0)
-            return await RestoreManagedSnapshotAsync(snapshot, managedMods, installService, progress, ct);
+        if (managedMods.Count > 0 || snapshot.GameKey != null)
+            return await RestoreManagedSnapshotAsync(
+                snapshot, snapshot.GameKey ?? managedMods[0].GameKey, managedMods, installService, progress, ct);
 
         // Load desired state (snapshot entries)
         var desiredEntries = await GetSnapshotEntriesAsync(snapshotId, ct);
@@ -667,9 +694,9 @@ public class SnapshotManager
         var plan = new SnapshotRestorePlan();
 
         var managedMods = await GetSnapshotGameModsAsync(snapshotId, ct);
-        if (managedMods.Count > 0)
+        if (managedMods.Count > 0 || snapshot.GameKey != null)
         {
-            var gameKey = managedMods[0].GameKey;
+            var gameKey = snapshot.GameKey ?? managedMods[0].GameKey;
             var current = await _gameMods.ListAsync(gameKey, enabledOnly: false, ct);
             var currentIds = current.Select(c => c.ModId).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var desiredIds = managedMods.Select(m => m.ModId).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -806,13 +833,13 @@ public class SnapshotManager
     /// </summary>
     private async Task<SnapshotRestoreResult> RestoreManagedSnapshotAsync(
         SnapshotRecord snapshot,
+        string gameKey,
         List<SnapshotGameModRecord> desired,
         ModInstallationService installService,
         IProgress<InstallProgress>? progress,
         CancellationToken ct)
     {
         var result = new SnapshotRestoreResult { SnapshotId = snapshot.SnapshotId };
-        var gameKey = desired[0].GameKey;
 
         var current = await _gameMods.ListAsync(gameKey, enabledOnly: false, ct);
         var desiredIds = desired.Select(d => d.ModId).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -945,7 +972,7 @@ public class SnapshotManager
     private const string SnapshotColumns = """
         snapshot_id, game_appid, game_name, game_install_path, name, description, trigger, created_at_utc,
         COALESCE(NULLIF((SELECT COUNT(*) FROM snapshot_game_mod g WHERE g.snapshot_id = snapshot.snapshot_id), 0), mod_count),
-        build_json
+        build_json, game_key
         """;
 
     /// <summary>A game's snapshots, newest first.</summary>
@@ -969,6 +996,7 @@ public class SnapshotManager
         {
             "auto_install" => SnapshotTrigger.AutoInstall,
             "auto_uninstall" => SnapshotTrigger.AutoUninstall,
+            "profile" => SnapshotTrigger.Profile,
             _ => SnapshotTrigger.Manual
         };
 
@@ -983,7 +1011,8 @@ public class SnapshotManager
             Trigger = trigger,
             CreatedAtUtc = reader.GetString(7),
             ModCount = reader.GetInt32(8),
-            Build = reader.FieldCount > 9 && !reader.IsDBNull(9) ? Modular.Core.Depots.BuildStamp.FromJson(reader.GetString(9)) : null
+            Build = reader.FieldCount > 9 && !reader.IsDBNull(9) ? Modular.Core.Depots.BuildStamp.FromJson(reader.GetString(9)) : null,
+            GameKey = reader.FieldCount > 10 && !reader.IsDBNull(10) ? reader.GetString(10) : null
         };
     }
 }

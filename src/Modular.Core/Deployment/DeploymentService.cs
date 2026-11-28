@@ -265,7 +265,8 @@ public sealed class DeploymentService
 
         result.RemovedForMod.AddRange(result.Removed.Where(modFiles.Contains));
 
-        if (result.Success && record != null && Directory.Exists(record.StagingPath))
+        if (result.Success && record != null && Directory.Exists(record.StagingPath) &&
+            !await _mods.IsStagingKeptByProfileAsync(record.StagingPath, ct))
         {
             Directory.Delete(record.StagingPath, recursive: true);
             result.StagingRemoved.Add(modId);

@@ -80,19 +80,44 @@ class Program
             // Profile command group
             config.AddBranch("profile", profile =>
             {
-                profile.SetDescription("Manage mod profiles");
+                profile.SetDescription("Profiles: named loadouts of a game's mods to switch between");
+
+                profile.AddCommand<ProfileListCommand>("list")
+                    .WithDescription("A game's profiles, and which one it's on")
+                    .WithExample("profile", "list", "--game", "1086940");
+
+                profile.AddCommand<ProfileCreateCommand>("create")
+                    .WithDescription("Save the current mods as a profile and put the game on it (or start one from a snapshot)")
+                    .WithExample("profile", "create", "Solo", "--game", "1086940")
+                    .WithExample("profile", "create", "Family", "--game", "1086940", "--from-snapshot", "a1b2c3d4e5f6");
+
+                profile.AddCommand<ProfileSwitchCommand>("switch")
+                    .WithDescription("Save the profile you're on and put another one's mods in place")
+                    .WithExample("profile", "switch", "Family", "--game", "1086940")
+                    .WithExample("profile", "switch", "Solo", "--game", "1086940", "--with-version");
+
+                profile.AddCommand<ProfileSaveCommand>("save")
+                    .WithDescription("Save the current mods into the active profile now");
+
+                profile.AddCommand<ProfileAttachCommand>("attach")
+                    .WithDescription("Make a snapshot a profile's state")
+                    .WithExample("profile", "attach", "Solo", "--game", "1086940", "--snapshot", "a1b2c3d4e5f6");
+
+                profile.AddCommand<ProfileRenameCommand>("rename")
+                    .WithDescription("Rename a profile");
+
+                profile.AddCommand<ProfileDeleteCommand>("delete")
+                    .WithDescription("Delete a profile (its snapshots stay; the game's mods aren't touched)");
 
                 profile.AddCommand<ProfileExportCommand>("export")
-                    .WithDescription("Export a mod profile")
+                    .WithDescription("Export a mod pack file")
                     .WithExample("profile", "export", "my-profile")
                     .WithExample("profile", "export", "my-profile", "--format", "archive");
 
                 profile.AddCommand<ProfileImportCommand>("import")
-                    .WithDescription("Import a mod profile")
+                    .WithDescription("Import a mod pack file")
                     .WithExample("profile", "import", "./my-profile.json");
 
-                profile.AddCommand<ProfileListCommand>("list")
-                    .WithDescription("List available profiles");
             });
 
             // Plugins command group

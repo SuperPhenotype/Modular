@@ -19,7 +19,7 @@ public sealed class DatabaseSchemaTests : IDisposable
         await using var database = new ModularDatabase(Path.Combine(_dir, "fresh.db"));
         await database.InitializeAsync();
 
-        (await UserVersionAsync(database)).Should().Be(10);
+        (await UserVersionAsync(database)).Should().Be(11);
         (await ColumnsAsync(database, "game_mod")).Should().Contain("load_index");
         (await ColumnsAsync(database, "snapshot_game_mod")).Should().Contain("load_index");
         (await ColumnsAsync(database, "game_owned_mod")).Should().Contain(["state", "file_name", "module_uuid"]);
@@ -48,8 +48,9 @@ public sealed class DatabaseSchemaTests : IDisposable
         {
             await database.InitializeAsync();
 
-            (await UserVersionAsync(database)).Should().Be(10);
-            (await ColumnsAsync(database, "snapshot")).Should().Contain("build_json");
+            (await UserVersionAsync(database)).Should().Be(11);
+            (await ColumnsAsync(database, "snapshot")).Should().Contain("build_json").And.Contain("game_key");
+            (await ColumnsAsync(database, "profile")).Should().Contain("snapshot_id");
             (await ColumnsAsync(database, "deploy_build")).Should().Contain("build_json");
             var stamp = new Modular.Core.Depots.BuildStamp("legacy", 322538, new() { [107101] = 362369545429999215 }, DateTimeOffset.UtcNow);
             var repo = new GameModRepository(database);
@@ -80,7 +81,7 @@ public sealed class DatabaseSchemaTests : IDisposable
         {
             await database.InitializeAsync();
 
-            (await UserVersionAsync(database)).Should().Be(10);
+            (await UserVersionAsync(database)).Should().Be(11);
             (await ColumnsAsync(database, "game_owned_mod")).Should().Contain("remote_mod_id");
             var mods = await new GameModRepository(database).ListAsync("g");
             mods.Select(m => (m.ModId, m.LoadIndex)).Should().Equal(("first", 3));
@@ -111,7 +112,7 @@ public sealed class DatabaseSchemaTests : IDisposable
         {
             await database.InitializeAsync();
 
-            (await UserVersionAsync(database)).Should().Be(10);
+            (await UserVersionAsync(database)).Should().Be(11);
 
             var mods = await new GameModRepository(database).ListAsync("g");
             mods.Select(m => (m.ModId, m.OrderIndex, m.LoadIndex))

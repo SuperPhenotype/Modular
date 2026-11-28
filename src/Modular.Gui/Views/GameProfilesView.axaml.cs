@@ -2,9 +2,9 @@ using Avalonia.Controls;
 
 namespace Modular.Gui.Views;
 
-public partial class ProfilesView : UserControl
+public partial class GameProfilesView : UserControl
 {
-    public ProfilesView()
+    public GameProfilesView()
     {
         InitializeComponent();
     }

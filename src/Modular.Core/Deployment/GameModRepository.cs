@@ -376,6 +376,24 @@ public sealed class GameModRepository
     }
 
     /// <summary>
+    /// Whether a profile still needs a mod's staged files: the snapshot a profile points at
+    /// lists that staging tree. Uninstalling the mod from the current loadout must then keep
+    /// the tree, or switching back to that profile could not restore the mod (its archive is
+    /// usually released once staged).
+    /// </summary>
+    public async Task<bool> IsStagingKeptByProfileAsync(string stagingPath, CancellationToken ct = default)
+    {
+        var connection = await _database.GetConnectionAsync();
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT 1 FROM snapshot_game_mod g JOIN profile p ON p.snapshot_id = g.snapshot_id
+            WHERE g.staging_path = $path LIMIT 1
+            """;
+        cmd.Parameters.AddWithValue("$path", stagingPath);
+        return await cmd.ExecuteScalarAsync(ct) is not null;
+    }
+
+    /// <summary>
     /// Replaces a game's entire mod set in one transaction.
     /// </summary>
     /// <param name="gameKey">Game key.</param>

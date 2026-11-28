@@ -16,6 +16,7 @@ public partial class SnapshotViewModel : ViewModelBase
     private readonly ModInstallationService? _installService;
     private readonly SteamGameScanner? _gameScanner;
     private readonly IDialogService? _dialogService;
+    private readonly Modular.Core.Profiles.GameProfileService? _profiles;
 
     [ObservableProperty]
     private ObservableCollection<GameDisplayModel> _games = new();
@@ -90,12 +91,14 @@ public partial class SnapshotViewModel : ViewModelBase
         SnapshotManager snapshotManager,
         ModInstallationService installService,
         SteamGameScanner gameScanner,
-        IDialogService dialogService)
+        IDialogService dialogService,
+        Modular.Core.Database.ModularDatabase database)
     {
         _snapshotManager = snapshotManager;
         _installService = installService;
         _gameScanner = gameScanner;
         _dialogService = dialogService;
+        _profiles = new Modular.Core.Profiles.GameProfileService(database, snapshotManager, installService);
 
         var now = DateTime.Now;
         DisplayYear = now.Year;
@@ -235,7 +238,8 @@ public partial class SnapshotViewModel : ViewModelBase
                 SelectedGame.DisplayName,
                 SelectedGame.InstallPath,
                 SnapshotTrigger.Manual,
-                name: name);
+                name: name,
+                gameKey: SelectedGame.AppId.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
             StatusMessage = $"Snapshot created: {snapshot.ModCount} mod(s) captured";
             await RefreshCalendarAsync();
@@ -327,6 +331,45 @@ public partial class SnapshotViewModel : ViewModelBase
         finally
         {
             IsLoading = false;
+        }
+    }
+
+    /// <summary>
+    /// Makes a snapshot a profile's state: a new profile by that name, or the existing one,
+    /// which then comes back as this snapshot the next time the game switches to it.
+    /// </summary>
+    [RelayCommand]
+    private async Task MakeProfileAsync(SnapshotDisplayModel? snapshot)
+    {
+        if (_snapshotManager == null || _profiles == null || _dialogService == null || snapshot == null || SelectedGame == null)
+            return;
+        var name = await _dialogService.ShowInputAsync("Make a profile",
+            "Profile name (a new one, or an existing profile to set to this snapshot):", snapshot.Name);
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+        try
+        {
+            var record = await _snapshotManager.GetSnapshotAsync(snapshot.SnapshotId);
+            var gameKey = record?.GameKey
+                ?? (await _snapshotManager.GetSnapshotGameModsAsync(snapshot.SnapshotId)).FirstOrDefault()?.GameKey
+                ?? SelectedGame.AppId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (await _profiles.FindAsync(gameKey, name) is { } existing)
+            {
+                if (!await _dialogService.ShowConfirmationAsync("Make a profile",
+                        $"Set profile {existing.Name} to this snapshot? Its current state stays in the snapshot history."))
+                    return;
+                await _profiles.AttachSnapshotAsync(existing.ProfileId, snapshot.SnapshotId);
+                StatusMessage = $"Profile {existing.Name} is now this snapshot. Switch to it from the game's page to put it in place.";
+            }
+            else
+            {
+                var created = await _profiles.CreateFromSnapshotAsync(gameKey, snapshot.SnapshotId, name);
+                StatusMessage = $"Made profile {created.Name} from this snapshot. Switch to it from the game's page.";
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            StatusMessage = ex.Message;
         }
     }
 

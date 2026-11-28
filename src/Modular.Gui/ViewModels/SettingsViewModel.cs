@@ -139,7 +139,6 @@ public partial class SettingsViewModel : ViewModelBase
     private bool _showPluginsPage;
 
     // Child ViewModels for sub-pages
-    public ProfilesViewModel? ProfilesViewModel { get; }
     public PluginsViewModel? PluginsViewModel { get; }
 
     // UI state
@@ -188,7 +187,6 @@ public partial class SettingsViewModel : ViewModelBase
         NexusApiKey = "your-api-key-here";
         GameBananaUserId = "12345";
         ModsDirectory = "~/Games/Mods-Lists";
-        ProfilesViewModel = new ProfilesViewModel();
         PluginsViewModel = new PluginsViewModel();
     }
 
@@ -200,7 +198,6 @@ public partial class SettingsViewModel : ViewModelBase
         NexusLogin nexusLogin,
         DiagnosticService diagnosticService,
         TelemetryService telemetryService,
-        ProfilesViewModel profilesViewModel,
         PluginsViewModel pluginsViewModel)
     {
         _configService = configService;
@@ -209,7 +206,6 @@ public partial class SettingsViewModel : ViewModelBase
         _nexusLogin = nexusLogin;
         _diagnosticService = diagnosticService;
         _telemetryService = telemetryService;
-        ProfilesViewModel = profilesViewModel;
         PluginsViewModel = pluginsViewModel;
 
         LoadSettings();

@@ -35,6 +35,7 @@ public partial class GameVersionsViewModel : ViewModelBase
     private readonly string _gameName;
     private readonly IDialogService? _dialogs;
     private readonly DepotVersionService _service = new();
+    private readonly GameVersionSwitcher _switcher;
     private readonly Modular.Core.Snapshots.SnapshotManager? _snapshots;
     private readonly Modular.Core.Installers.ModInstallationService? _install;
     private readonly Action? _onModsChanged;
@@ -106,6 +107,7 @@ public partial class GameVersionsViewModel : ViewModelBase
         _snapshots = snapshots;
         _install = install;
         _onModsChanged = onModsChanged;
+        _switcher = new GameVersionSwitcher(_service);
         if (load)
             _ = RefreshAsync();
     }
@@ -327,22 +329,37 @@ public partial class GameVersionsViewModel : ViewModelBase
             return;
 
         await SaveCurrentSetAsync($"Before switching to {row.Label}");
-        await RunAsync("Downloading…", () => WithClientAsync(async (_, session) =>
+        await RunAsync("Downloading…", () => WithClientAsync(async (client, session) =>
         {
-            await _service.StageAsync(plan, session, new Progress<(uint DepotId, long Done, long Total)>(p =>
-                Message = $"Downloading depot {p.DepotId}: {100.0 * p.Done / Math.Max(1, p.Total):F0}%"));
-            if (_service.SteamRunning)
+            using var gate = await InstallGate.EnterAsync($"switching {_gameName}'s version", m => Message = m);
+            var outcome = await _switcher.RunAsync(plan, session, client, Options, new Progress<string>(m => Message = m));
+            if (!outcome.Applied)
                 return $"{row.Label} is downloaded and verified. Close Steam (Steam → Exit), then press Finish switch.";
-            return await FinishAsync(plan.Branch is null);
+            return await AfterSwitchAsync(outcome);
         }));
     }
 
     [RelayCommand]
     private Task FinishSwitchAsync() => RunAsync("Switching…", async () =>
     {
-        var staged = StagedSwap.Load(SteamAppManifest.Find(_appId)!);
-        return await FinishAsync(staged?.Branch is null);
+        using var gate = await InstallGate.EnterAsync($"switching {_gameName}'s version", m => Message = m);
+        VersionSwitchOutcome outcome;
+        try
+        {
+            outcome = await WithClientAsync((client, _) => _switcher.FinishAsync(_appId, client, Options, new Progress<string>(m => Message = m)));
+        }
+        catch (Exception ex) when (ex is SteamNotLoggedInException or SteamLogOnException or SteamDisconnectedException or TimeoutException)
+        {
+            // Offline: the swap still happens; only the branch pin or "current" claim waits.
+            outcome = await _switcher.FinishAsync(_appId, null, Options, new Progress<string>(m => Message = m));
+        }
+        return await AfterSwitchAsync(outcome);
     });
+
+    private VersionSwitchOptions Options => new(TellSteamCurrentAfterSwitch, LockAfterSwitch);
+
+    private async Task<string> AfterSwitchAsync(VersionSwitchOutcome outcome) =>
+        await OfferSavedSetAsync() is { } restored ? outcome.Summary + " " + restored : outcome.Summary;
 
     /// <summary>Snapshots the installed mods (stamped with the build they're on) before the build changes.</summary>
     private async Task SaveCurrentSetAsync(string name)
@@ -378,28 +395,6 @@ public partial class GameVersionsViewModel : ViewModelBase
         var result = await _snapshots.RestoreSnapshotAsync(saved.SnapshotId, _install);
         _onModsChanged?.Invoke();
         return result.Error is { } err ? $"Restoring the mod set failed: {err}" : $"Restored the mod set \"{saved.Name ?? saved.SnapshotId}\".";
-    }
-
-    private async Task<string> FinishAsync(bool nonBranch)
-    {
-        using var gate = await InstallGate.EnterAsync($"switching {_gameName}'s version", m => Message = m);
-        var swap = await _service.PrepareSwapAsync(_appId);
-        var pin = await _service.ApplySwapAsync(swap, new Progress<string>(m => Message = m));
-        var parts = new List<string> { "Switched and pinned." };
-        if (nonBranch && TellSteamCurrentAfterSwitch)
-        {
-            await WithClientAsync(async (client, _) => await _service.PinAsync(_appId, null, asCurrent: true, client));
-            parts.Add("Steam is told it's current, so Play launches this build.");
-        }
-        var downgraded = swap.IsDowngrade;
-        if (downgraded && LockAfterSwitch && !pin.Locked)
-        {
-            await _service.SetLockAsync(_appId, locked: true);
-            parts.Add("Files locked.");
-        }
-        if (await OfferSavedSetAsync() is { } restored)
-            parts.Add(restored);
-        return string.Join(" ", parts);
     }
 
     [RelayCommand]

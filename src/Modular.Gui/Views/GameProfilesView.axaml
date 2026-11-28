@@ -1,0 +1,92 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Modular.Gui.ViewModels"
+             xmlns:mi="using:Material.Icons.Avalonia"
+             mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="300"
+             x:Class="Modular.Gui.Views.GameProfilesView"
+             x:DataType="vm:GameProfilesViewModel">
+
+    <Design.DataContext>
+        <vm:GameProfilesViewModel/>
+    </Design.DataContext>
+
+    <Border Classes="card">
+        <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="PROFILES" Classes="eyebrow" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsBusy}" Padding="6,2"
+                        ToolTip.Tip="Read the profiles again">
+                    <mi:MaterialIcon Kind="Refresh" Width="14" Height="14"/>
+                </Button>
+            </Grid>
+            <TextBlock Text="{Binding ActiveText}" TextWrapping="Wrap"/>
+
+            <Border Background="{DynamicResource AccentBrush}" CornerRadius="6" Padding="8,6" IsVisible="{Binding HasBuildOffer}">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding BuildOfferText}" Foreground="{DynamicResource AccentForegroundBrush}" TextWrapping="Wrap"/>
+                    <Button Command="{Binding SwitchBuildCommand}" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Left"
+                            ToolTip.Tip="Download that build and switch the game to it (Steam must be closed for the last step)">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <mi:MaterialIcon Kind="History" Width="14" Height="14"/>
+                            <TextBlock Text="Switch game version"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding Profiles}" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding HasProfiles}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:GameProfileRow">
+                        <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                            <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Details}" Classes="caption" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <Border Grid.Column="1" Classes="pill" IsVisible="{Binding IsActive}" Margin="8,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Active"/>
+                                </Border>
+                                <Button Grid.Column="2" IsVisible="{Binding CanSwitch}" VerticalAlignment="Center" Margin="4,0"
+                                        Command="{Binding $parent[UserControl].((vm:GameProfilesViewModel)DataContext).SwitchToCommand}"
+                                        CommandParameter="{Binding}"
+                                        ToolTip.Tip="Save the current mods into the active profile, then put this profile's mods in place">
+                                    <TextBlock Text="Switch to this"/>
+                                </Button>
+                                <Button Grid.Column="3" VerticalAlignment="Center" Margin="4,0" Padding="6,4"
+                                        Command="{Binding $parent[UserControl].((vm:GameProfilesViewModel)DataContext).RenameCommand}"
+                                        CommandParameter="{Binding}" ToolTip.Tip="Rename">
+                                    <mi:MaterialIcon Kind="PencilOutline" Width="14" Height="14"/>
+                                </Button>
+                                <Button Grid.Column="4" VerticalAlignment="Center" Margin="4,0" Padding="6,4"
+                                        Command="{Binding $parent[UserControl].((vm:GameProfilesViewModel)DataContext).DeleteCommand}"
+                                        CommandParameter="{Binding}" ToolTip.Tip="Delete the profile (its saved states stay in the snapshot history)">
+                                    <mi:MaterialIcon Kind="DeleteOutline" Width="14" Height="14"/>
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <WrapPanel IsEnabled="{Binding !IsBusy}">
+                <Button Classes="accent" Command="{Binding NewProfileCommand}" Margin="0,0,8,6"
+                        ToolTip.Tip="Save the mods as they are now as a new profile, and put the game on it">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <mi:MaterialIcon Kind="Plus" Width="14" Height="14"/>
+                        <TextBlock Text="New profile from current mods"/>
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding SaveNowCommand}" Margin="0,0,8,6"
+                        ToolTip.Tip="Save the current mods into the active profile now (switching does this too)">
+                    <TextBlock Text="Save to active profile"/>
+                </Button>
+            </WrapPanel>
+
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="3"/>
+            <TextBlock Text="{Binding Message}" Classes="caption" TextWrapping="Wrap"
+                       IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        </StackPanel>
+    </Border>
+</UserControl>

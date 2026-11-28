@@ -138,6 +138,15 @@
                             <TextBlock Text="Restore"/>
                         </StackPanel>
                     </Button>
+                    <Button Command="{Binding MakeProfileCommand}"
+                            CommandParameter="{Binding SelectedSnapshot}"
+                            IsEnabled="{Binding SelectedSnapshot, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            ToolTip.Tip="Make this snapshot a profile: a new named loadout, or an existing profile's state">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <mi:MaterialIcon Kind="AccountPlusOutline" Width="16" Height="16"/>
+                            <TextBlock Text="Make profile"/>
+                        </StackPanel>
+                    </Button>
                     <Button Command="{Binding DeleteSnapshotCommand}"
                             CommandParameter="{Binding SelectedSnapshot}"
                             IsEnabled="{Binding SelectedSnapshot, Converter={x:Static ObjectConverters.IsNotNull}}">

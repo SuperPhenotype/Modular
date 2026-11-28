@@ -1021,7 +1021,8 @@ public class ModInstallationService
                     ? sp.GetString()
                     : null;
 
-                if (!string.IsNullOrEmpty(stagingPath) && Directory.Exists(stagingPath))
+                if (!string.IsNullOrEmpty(stagingPath) && Directory.Exists(stagingPath) &&
+                    !await _deployment.Mods.IsStagingKeptByProfileAsync(stagingPath, ct))
                 {
                     Directory.Delete(stagingPath, recursive: true);
                     result.StagingRemoved = true;
@@ -1160,7 +1161,7 @@ public class ModInstallationService
                 await _deployment.Mods.GetAsync(changeset.GameKey, modId, ct) == null)
             {
                 var staging = _stagingManager.GetModStagingDirectory(changeset.GameKey, modId);
-                if (Directory.Exists(staging))
+                if (Directory.Exists(staging) && !await _deployment.Mods.IsStagingKeptByProfileAsync(staging, ct))
                 {
                     Directory.Delete(staging, recursive: true);
                     result.StagingRemoved = true;

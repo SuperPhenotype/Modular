@@ -8,7 +8,7 @@ namespace Modular.Core.Database;
 /// </summary>
 public sealed class ModularDatabase : IAsyncDisposable, IDisposable
 {
-    private const int CurrentSchemaVersion = 10;
+    private const int CurrentSchemaVersion = 11;
 
     private readonly string _connectionString;
     private SqliteConnection? _connection;
@@ -193,6 +193,7 @@ public sealed class ModularDatabase : IAsyncDisposable, IDisposable
             await CreateV8SchemaAsync(connection, (SqliteTransaction)transaction);
             await CreateV9SchemaAsync(connection, (SqliteTransaction)transaction);
             await CreateV10SchemaAsync(connection, (SqliteTransaction)transaction);
+            await CreateV11SchemaAsync(connection, (SqliteTransaction)transaction);
 
             await SetSchemaVersionAsync(connection, CurrentSchemaVersion);
             await transaction.CommitAsync();
@@ -255,6 +256,11 @@ public sealed class ModularDatabase : IAsyncDisposable, IDisposable
             if (fromVersion < 10)
             {
                 await CreateV10SchemaAsync(connection, (SqliteTransaction)transaction);
+            }
+
+            if (fromVersion < 11)
+            {
+                await CreateV11SchemaAsync(connection, (SqliteTransaction)transaction);
             }
 
             await SetSchemaVersionAsync(connection, CurrentSchemaVersion);
@@ -595,6 +601,36 @@ public sealed class ModularDatabase : IAsyncDisposable, IDisposable
             cmd.CommandText = $"UPDATE {table} SET load_index = order_index WHERE load_index IS NULL;";
             await cmd.ExecuteNonQueryAsync();
         }
+    }
+
+    /// <summary>
+    /// Creates the v11 schema: profiles. A profile is a named loadout of a game that points at
+    /// its latest snapshot; <c>active_profile</c> is the one each game is on. Snapshots record
+    /// the game key whose mod set they hold, so an empty mod set restores as "no mods".
+    /// </summary>
+    private static async Task CreateV11SchemaAsync(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        await AddColumnIfMissingAsync(connection, transaction, table: "snapshot", column: "game_key", definition: "TEXT");
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS profile (
+                profile_id     TEXT PRIMARY KEY,
+                game_key       TEXT NOT NULL,
+                name           TEXT NOT NULL COLLATE NOCASE,
+                description    TEXT,
+                snapshot_id    TEXT,
+                created_at_utc TEXT NOT NULL,
+                updated_at_utc TEXT NOT NULL,
+                UNIQUE(game_key, name)
+            );
+            CREATE INDEX IF NOT EXISTS idx_profile_game ON profile(game_key);
+            CREATE TABLE IF NOT EXISTS active_profile (
+                game_key   TEXT PRIMARY KEY,
+                profile_id TEXT NOT NULL
+            );
+            """;
+        await cmd.ExecuteNonQueryAsync();
     }
 
     /// <summary>

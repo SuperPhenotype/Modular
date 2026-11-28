@@ -275,13 +275,6 @@ sealed class Program
                 backends.GetAll(), installService.ResolveGameAsync, settings.ModsDirectory, logger);
         });
 
-        // Profiles
-        services.AddSingleton(sp =>
-        {
-            var logger = sp.GetService<ILogger<ProfileExporter>>();
-            return new ProfileExporter(logger);
-        });
-
         // Diagnostics
         services.AddSingleton(sp =>
         {
@@ -349,7 +342,6 @@ sealed class Program
         services.AddTransient<LoadOrderViewModel>();
         services.AddTransient<SwitchInstallViewModel>();
         services.AddTransient<TotkViewModel>();
-        services.AddTransient<ProfilesViewModel>();
         services.AddTransient<CollectionViewModel>();
         // Combined wrapper ViewModels
         services.AddTransient<NexusModsViewModel>();
