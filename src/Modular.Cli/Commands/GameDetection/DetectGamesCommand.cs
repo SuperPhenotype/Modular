@@ -7,7 +7,8 @@ using Spectre.Console.Cli;
 namespace Modular.Cli.Commands.GameDetection;
 
 /// <summary>
-/// Scans for installed Steam games and optionally detects their engines.
+/// Brings Modular's game registry up to date with the stores' own records (Steam's manifests and
+/// shortcuts) and lists every installation it knows, whatever its source.
 /// </summary>
 public sealed class DetectGamesCommand : AsyncCommand<DetectGamesCommand.Settings>
 {
@@ -30,63 +31,65 @@ public sealed class DetectGamesCommand : AsyncCommand<DetectGamesCommand.Setting
     {
         try
         {
-            var scanner = new SteamGameScanner();
-            var engineDetector = settings.DetectEngines ? new CompositeEngineDetector() : null;
+            await using var db = await Modular.Cli.Commands.Deployment.DeployCommand.OpenDatabaseAsync();
             var moduleRegistry = new GameModuleRegistry();
+            using var library = new Modular.Core.Games.GameLibraryService(db, moduleRegistry);
+            var changes = await library.RefreshAsync();
+            var games = await library.ListAsync();
 
-            var games = await scanner.ScanAllAsync();
-
-            if (games.Count == 0)
+            if (settings.Json)
             {
-                LiveProgressDisplay.ShowWarning("No Steam games found.");
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { changes = changes.Select(c => c.ToString()), games },
+                    new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } }));
                 return 0;
             }
 
-            LiveProgressDisplay.ShowSuccess($"Found {games.Count} installed Steam games:");
-            Console.WriteLine();
-
-            foreach (var game in games.OrderBy(g => g.DisplayName))
+            foreach (var change in changes)
+                LiveProgressDisplay.ShowInfo($"Since last time: {change}");
+            if (games.Count == 0)
             {
-                var sizeStr = game.SizeOnDisk > 0
-                    ? $" ({game.SizeOnDisk / (1024.0 * 1024):F0} MB)"
-                    : "";
-                var status = game.IsFullyInstalled ? "" : " [INCOMPLETE]";
+                LiveProgressDisplay.ShowWarning("No games found.");
+                return 0;
+            }
 
-                Console.Write($"  [{game.AppId}] {game.DisplayName}{sizeStr}{status}");
+            var engineDetector = settings.DetectEngines ? new CompositeEngineDetector() : null;
+            LiveProgressDisplay.ShowSuccess($"{games.Count} installed game(s):");
+            Console.WriteLine();
+            foreach (var game in games)
+            {
+                var sizeStr = game.SizeBytes > 0 ? $" ({game.SizeBytes / (1024.0 * 1024):F0} MB)" : "";
+                var status = game.FullyInstalled ? "" : " [INCOMPLETE]";
+                var source = game.Source == Modular.Core.Games.GameSource.Steam ? game.SourceId : $"{game.Source}";
+                Console.Write($"  [{source}] {game.DisplayName}{sizeStr}{status}");
 
-                // A module is what decides where this game's mods belong, so it is
-                // worth showing even without --engines.
-                var module = moduleRegistry.ResolveByAppId(game.AppId);
+                // A module is what decides where this game's mods belong, so it is worth showing.
+                var module = game.Source == Modular.Core.Games.GameSource.Steam && int.TryParse(game.SourceId, out var appId)
+                    ? moduleRegistry.ResolveByAppId(appId)
+                    : moduleRegistry.ResolveByPath(game.InstallPath)?.Module is { } m && m != moduleRegistry.Fallback ? m : null;
                 if (module != null)
-                {
                     Console.Write($" — Module: {module.ModuleId}");
-                }
 
-                if (engineDetector != null && Directory.Exists(game.InstallPath))
-                {
-                    var result = engineDetector.Detect(game.InstallPath);
-                    if (result != null)
-                    {
-                        Console.Write($" — Engine: {result.EngineFamily} ({result.Confidence:P0})");
-                    }
-                }
-
+                if (engineDetector != null && Directory.Exists(game.InstallPath) && engineDetector.Detect(game.InstallPath) is { } result)
+                    Console.Write($" — Engine: {result.EngineFamily} ({result.Confidence:P0})");
                 Console.WriteLine();
 
                 if (settings.Verbose)
                 {
                     Console.WriteLine($"    Path: {game.InstallPath}");
-                    Console.WriteLine($"    Library: {game.LibraryRoot}");
-
-                    if (game.ProtonPrefixPath != null)
-                        Console.WriteLine($"    Proton prefix: {game.ProtonPrefixPath}");
+                    if (game.LibraryRoot != null)
+                        Console.WriteLine($"    Library: {game.LibraryRoot}");
+                    if (game.GameKey != null)
+                        Console.WriteLine($"    Mods kept under: {game.GameKey}");
+                    if (game.ProtonPrefix != null)
+                        Console.WriteLine($"    Proton prefix: {game.ProtonPrefix}");
                     if (game.BuildId != null)
                         Console.WriteLine($"    Build id: {game.BuildId}");
+                    Console.WriteLine($"    First seen {game.FirstSeen.LocalDateTime:yyyy-MM-dd}, last changed {game.LastChanged.LocalDateTime:yyyy-MM-dd HH:mm}");
                 }
             }
 
             Console.WriteLine();
-            LiveProgressDisplay.ShowInfo($"Total: {games.Count} games across {games.Select(g => g.LibraryRoot).Distinct().Count()} library roots");
+            LiveProgressDisplay.ShowInfo($"Total: {games.Count} games; {games.Count(g => g.Source == Modular.Core.Games.GameSource.Steam)} from Steam libraries, {games.Count(g => g.Source != Modular.Core.Games.GameSource.Steam)} others");
             return 0;
         }
         catch (Exception ex)

@@ -8,7 +8,7 @@ namespace Modular.Core.Database;
 /// </summary>
 public sealed class ModularDatabase : IAsyncDisposable, IDisposable
 {
-    private const int CurrentSchemaVersion = 11;
+    private const int CurrentSchemaVersion = 12;
 
     private readonly string _connectionString;
     private SqliteConnection? _connection;
@@ -194,6 +194,7 @@ public sealed class ModularDatabase : IAsyncDisposable, IDisposable
             await CreateV9SchemaAsync(connection, (SqliteTransaction)transaction);
             await CreateV10SchemaAsync(connection, (SqliteTransaction)transaction);
             await CreateV11SchemaAsync(connection, (SqliteTransaction)transaction);
+            await CreateV12SchemaAsync(connection, (SqliteTransaction)transaction);
 
             await SetSchemaVersionAsync(connection, CurrentSchemaVersion);
             await transaction.CommitAsync();
@@ -261,6 +262,11 @@ public sealed class ModularDatabase : IAsyncDisposable, IDisposable
             if (fromVersion < 11)
             {
                 await CreateV11SchemaAsync(connection, (SqliteTransaction)transaction);
+            }
+
+            if (fromVersion < 12)
+            {
+                await CreateV12SchemaAsync(connection, (SqliteTransaction)transaction);
             }
 
             await SetSchemaVersionAsync(connection, CurrentSchemaVersion);
@@ -601,6 +607,38 @@ public sealed class ModularDatabase : IAsyncDisposable, IDisposable
             cmd.CommandText = $"UPDATE {table} SET load_index = order_index WHERE load_index IS NULL;";
             await cmd.ExecuteNonQueryAsync();
         }
+    }
+
+    /// <summary>
+    /// Creates the v12 schema: the game registry. One row per installation from any source
+    /// (Steam, Steam shortcuts, and later GOG, Epic, emulators), kept current by reconciling the
+    /// sources' own records rather than by a scan.
+    /// </summary>
+    private static async Task CreateV12SchemaAsync(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS game_install (
+                install_id       TEXT PRIMARY KEY,
+                source           TEXT NOT NULL,
+                source_id        TEXT NOT NULL,
+                display_name     TEXT NOT NULL,
+                install_path     TEXT NOT NULL,
+                library_root     TEXT,
+                game_key         TEXT,
+                size_bytes       INTEGER NOT NULL DEFAULT 0,
+                build_id         TEXT,
+                fully_installed  INTEGER NOT NULL DEFAULT 1,
+                proton_prefix    TEXT,
+                present          INTEGER NOT NULL DEFAULT 1,
+                first_seen_utc   TEXT NOT NULL,
+                last_seen_utc    TEXT NOT NULL,
+                last_changed_utc TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_game_install_key ON game_install(game_key);
+            """;
+        await cmd.ExecuteNonQueryAsync();
     }
 
     /// <summary>

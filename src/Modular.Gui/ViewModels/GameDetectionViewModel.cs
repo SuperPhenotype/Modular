@@ -155,6 +155,26 @@ public partial class GameDetectionViewModel : ViewModelBase
         _ = ScanGamesAsync();
     }
 
+    /// <summary>The game registry and its Steam watch; null without a database (designer).</summary>
+    private Modular.Core.Games.GameLibraryService? Library =>
+        _library ??= Database is { } db ? new Modular.Core.Games.GameLibraryService(db, _installService?.ModuleRegistry) : null;
+
+    private Modular.Core.Games.GameLibraryService? _library;
+    private bool _watching;
+
+    /// <summary>
+    /// Steam installed, removed, moved or updated a game while Modular was open: refresh the
+    /// tiles, say what happened, and re-check held games (an update may affect a pin).
+    /// </summary>
+    private void OnLibraryChanged(object? sender, IReadOnlyList<Modular.Core.Games.GameChange> changes) =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (IsLoading)
+                return;
+            _ = ScanGamesAsync();
+            StatusMessage = "Steam: " + string.Join("; ", changes.Take(3)) + (changes.Count > 3 ? $" and {changes.Count - 3} more" : "");
+        });
+
     [RelayCommand]
     private async Task ScanGamesAsync()
     {
@@ -165,13 +185,35 @@ public partial class GameDetectionViewModel : ViewModelBase
         }
 
         IsLoading = true;
-        StatusMessage = "Scanning Steam libraries...";
-        Games.Clear();
+        StatusMessage = "Reading the game library...";
 
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            var results = await _scanner.ScanAllAsync(cts.Token);
+            // The registry is reconciled with Steam's manifests here, then kept current by a
+            // read-only watch on them for as long as Modular is open: no scan needed after this.
+            IReadOnlyList<Modular.Core.Games.RegisteredGame> steamGames;
+            if (Library is { } library)
+            {
+                await Task.Run(() => library.RefreshAsync(cts.Token));
+                steamGames = (await Task.Run(() => library.ListAsync(cts.Token))).Where(g => g.Source == Modular.Core.Games.GameSource.Steam).ToList();
+                if (!_watching)
+                {
+                    library.Changed += OnLibraryChanged;
+                    library.StartWatching();
+                    _watching = true;
+                }
+            }
+            else
+            {
+                steamGames = (await _scanner.ScanAllAsync(cts.Token))
+                    .Where(g => !SteamTools.IsTool(g.AppId, g.DisplayName))
+                    .Select(g => new Modular.Core.Games.RegisteredGame($"steam:{g.AppId}", Modular.Core.Games.GameSource.Steam,
+                        g.AppId.ToString(), g.DisplayName, g.InstallPath, g.LibraryRoot, g.AppId.ToString(), g.SizeOnDisk, g.BuildId,
+                        g.IsFullyInstalled, g.ProtonPrefixPath, true, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow))
+                    .ToList();
+            }
+            Games.Clear();
 
             var shortcuts = SteamShortcutService.ForCurrentUser();
             if (shortcuts is not null)
@@ -191,17 +233,17 @@ public partial class GameDetectionViewModel : ViewModelBase
                 }
             }
 
-            foreach (var game in results.Where(g => !SteamTools.IsTool(g.AppId, g.DisplayName)).OrderBy(g => g.DisplayName))
+            foreach (var game in steamGames.OrderBy(g => g.DisplayName))
             {
                 Games.Add(new GameDisplayModel
                 {
-                    AppId = game.AppId,
+                    AppId = int.Parse(game.SourceId, System.Globalization.CultureInfo.InvariantCulture),
                     DisplayName = game.DisplayName,
-                    InstallDirectory = game.InstallDirectory,
+                    InstallDirectory = Path.GetFileName(game.InstallPath),
                     InstallPath = game.InstallPath,
-                    LibraryRoot = game.LibraryRoot,
-                    SizeOnDisk = game.SizeOnDisk,
-                    IsFullyInstalled = game.IsFullyInstalled
+                    LibraryRoot = game.LibraryRoot ?? "",
+                    SizeOnDisk = game.SizeBytes,
+                    IsFullyInstalled = game.FullyInstalled
                 });
             }
 
@@ -214,7 +256,8 @@ public partial class GameDetectionViewModel : ViewModelBase
             LoadEmulators();
             _ = LoadCoversAsync(Games.ToList());
             _ = CheckPinnedGamesAsync(Games.ToList());
-            StatusMessage = $"Found {TotalGames} game(s)";
+            if (!StatusMessage.StartsWith("Steam: ", StringComparison.Ordinal))
+                StatusMessage = $"{TotalGames} game(s); Steam's library is watched for changes while Modular is open";
         }
         catch (OperationCanceledException)
         {
