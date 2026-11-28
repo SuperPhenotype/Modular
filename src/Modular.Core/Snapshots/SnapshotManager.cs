@@ -376,6 +376,24 @@ public class SnapshotManager
     }
 
     /// <summary>
+    /// Downloads a released archive again when a restore needs it (see <see cref="Downloads.ArchiveReacquirer"/>).
+    /// Without one, a restore that needs a released archive reports it.
+    /// </summary>
+    public Downloads.ArchiveReacquirer? Reacquirer { get; set; }
+
+    /// <summary>The archive at <paramref name="path"/>, downloaded again when it was released and a <see cref="Reacquirer"/> is set.</summary>
+    private async Task<(string? Path, string? Problem)> EnsureArchiveAsync(string? path, IProgress<InstallProgress>? progress, CancellationToken ct)
+    {
+        if (!string.IsNullOrEmpty(path) && File.Exists(path))
+            return (path, null);
+        if (Reacquirer is { } reacquirer)
+            return await reacquirer.EnsureAsync(path, new Progress<string>(m => progress?.Report(new InstallProgress { CurrentOperation = m })), ct);
+        return (null, Installers.ArchiveRelease.IsReleased(path)
+            ? $"its archive was released once installed; download {Path.GetFileName(path)} again"
+            : $"archive not found ({path ?? "no path"})");
+    }
+
+    /// <summary>
     /// Gets a single snapshot by ID.
     /// </summary>
     public async Task<SnapshotRecord?> GetSnapshotAsync(string snapshotId, CancellationToken ct = default)
@@ -627,11 +645,10 @@ public class SnapshotManager
             var modName = entry.ModId ?? entry.ChangesetId;
             progress?.Report(new InstallProgress { CurrentOperation = $"Reinstalling {modName}..." });
 
-            if (string.IsNullOrEmpty(entry.ArchivePath) || !File.Exists(entry.ArchivePath))
+            var (legacyArchive, legacyProblem) = await EnsureArchiveAsync(entry.ArchivePath, progress, ct);
+            if (legacyArchive is null)
             {
-                result.Errors.Add(Installers.ArchiveRelease.IsReleased(entry.ArchivePath)
-                    ? $"Cannot reinstall {modName}: its archive was released once installed; download {Path.GetFileName(entry.ArchivePath)} again"
-                    : $"Cannot reinstall {modName}: archive not found ({entry.ArchivePath ?? "no path"})");
+                result.Errors.Add($"Cannot reinstall {modName}: {legacyProblem}");
                 continue;
             }
 
@@ -647,7 +664,7 @@ public class SnapshotManager
                 };
 
                 var installResult = await installService.InstallAsync(
-                    entry.ArchivePath, targetDir, options, progress, ct);
+                    legacyArchive, targetDir, options, progress, ct);
 
                 if (installResult.Success)
                 {
@@ -709,7 +726,7 @@ public class SnapshotManager
 
                 var action = HasStagedFiles(mod.StagingPath)
                     ? currentIds.Contains(mod.ModId) ? SnapshotRestoreAction.Keep : SnapshotRestoreAction.Add
-                    : archivePath != null && File.Exists(archivePath)
+                    : archivePath != null && (File.Exists(archivePath) || (Reacquirer != null && Downloads.ArchiveReacquirer.CanReacquire(archivePath)))
                         ? SnapshotRestoreAction.Reinstall
                         : SnapshotRestoreAction.Unavailable;
 
@@ -749,7 +766,8 @@ public class SnapshotManager
         {
             var action = actualIds.Contains(entry.ChangesetId)
                 ? SnapshotRestoreAction.Keep
-                : !string.IsNullOrEmpty(entry.ArchivePath) && File.Exists(entry.ArchivePath)
+                : !string.IsNullOrEmpty(entry.ArchivePath) &&
+                  (File.Exists(entry.ArchivePath) || (Reacquirer != null && Downloads.ArchiveReacquirer.CanReacquire(entry.ArchivePath)))
                     ? SnapshotRestoreAction.Reinstall
                     : SnapshotRestoreAction.Unavailable;
 
@@ -855,15 +873,13 @@ public class SnapshotManager
             if (HasStagedFiles(mod.StagingPath))
                 continue;
 
-            var archivePath = mod.ChangesetId == null
+            var recorded = mod.ChangesetId == null
                 ? null
                 : (await _changesetManager.GetChangesetAsync(mod.ChangesetId, ct))?.ArchivePath;
-
-            if (archivePath == null || !File.Exists(archivePath))
+            var (archivePath, problem) = await EnsureArchiveAsync(recorded, progress, ct);
+            if (archivePath == null)
             {
-                result.Errors.Add(
-                    $"Cannot re-stage '{mod.ModId}': its archive is no longer available " +
-                    $"({archivePath ?? "no path recorded"}).");
+                result.Errors.Add($"Cannot re-stage '{mod.ModId}': {problem}.");
                 continue;
             }
 

@@ -585,32 +585,47 @@ public sealed class DepotVersionService
         return new LatestInfo(appId, latestBuild, latestDate, newer, stale);
     }
 
+    /// <summary>Where a held game stands: newer builds, its "current" claim, and an official branch for it.</summary>
+    /// <param name="Renewed">A stale "let Steam launch it" claim was renewed just now.</param>
+    /// <param name="RenewWaiting">The claim is stale but Steam is running, so it can't be renewed until Steam closes.</param>
+    /// <param name="Branch">An official branch that serves the held build (pinning to it ends the need to renew).</param>
+    /// <param name="Error">Why the game couldn't be checked; the other fields are then empty.</param>
+    public sealed record HeldGameStatus(uint AppId, LatestInfo? Latest, bool Renewed, bool RenewWaiting, SteamBranchInfo? Branch, string? Error = null);
+
     /// <summary>
-    /// Re-claims the latest build for every "let Steam launch it" pin whose claim went stale (a new
-    /// patch shipped), so Play keeps working. Needs Steam closed; does nothing while it runs.
-    /// Returns the apps renewed.
+    /// Checks held games against Steam, for every front end: whether a newer build is out,
+    /// whether the "let Steam launch it" claim went stale (renewing it when Steam is closed, so
+    /// Play keeps working after a patch), and whether an official branch now serves the build.
     /// </summary>
-    public async Task<IReadOnlyList<uint>> RenewAsync(SteamDepotClient client, IProgress<string>? progress = null, CancellationToken ct = default)
+    /// <param name="appIds">The games to check; every pinned game when null.</param>
+    /// <param name="renew">Renew stale claims (needs Steam closed; skipped while it runs).</param>
+    public async Task<IReadOnlyList<HeldGameStatus>> CheckHeldGamesAsync(
+        SteamDepotClient client, IEnumerable<uint>? appIds = null, bool renew = true, CancellationToken ct = default)
     {
-        var renewed = new List<uint>();
-        if (_steamRunning())
-            return renewed;
-        foreach (var pin in Pins.List().Where(p => p.ReportsCurrent))
+        var statuses = new List<HeldGameStatus>();
+        foreach (var appId in appIds ?? Pins.List().Select(p => p.AppId))
         {
+            if (Pins.Load(appId) is null || SteamAppManifest.Find(appId) is null)
+                continue;
             try
             {
-                if (!(await CheckLatestAsync(pin.AppId, client, ct)).ClaimIsStale)
-                    continue;
-                await PinAsync(pin.AppId, null, asCurrent: true, client, ct);
-                renewed.Add(pin.AppId);
-                progress?.Report($"Renewed {SteamAppManifest.Find(pin.AppId)?.Name ?? pin.AppId.ToString()}: Steam sees it as up to date again.");
+                var latest = await CheckLatestAsync(appId, client, ct);
+                var renewed = false;
+                if (latest.ClaimIsStale && renew && !_steamRunning())
+                {
+                    await PinAsync(appId, null, asCurrent: true, client, ct);
+                    renewed = true;
+                    latest = latest with { ClaimIsStale = false };
+                }
+                var branch = await FindBranchForPinAsync(appId, client, ct);
+                statuses.Add(new HeldGameStatus(appId, latest, renewed, latest.ClaimIsStale, branch));
             }
-            catch (Exception ex) when (ex is DepotOperationException or InvalidOperationException or IOException)
+            catch (Exception ex) when (ex is DepotOperationException or InvalidOperationException or IOException or DepotAccessException)
             {
-                progress?.Report($"Couldn't renew app {pin.AppId}: {ex.Message}");
+                statuses.Add(new HeldGameStatus(appId, null, false, false, null, ex.Message));
             }
         }
-        return renewed;
+        return statuses;
     }
 
     /// <summary>Releases a pin (unlocking first), restoring Steam's own update settings. Returns the acf keys left as Steam set them.</summary>

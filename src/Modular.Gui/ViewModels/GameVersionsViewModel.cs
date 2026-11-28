@@ -157,17 +157,16 @@ public partial class GameVersionsViewModel : ViewModelBase
                 var client = new SteamDepotClient(session);
                 if (pin is not null)
                 {
-                    var latest = await _service.CheckLatestAsync(_appId, client);
-                    if (latest.ClaimIsStale && !_service.SteamRunning)
-                    {
-                        await _service.PinAsync(_appId, null, asCurrent: true, client);
+                    var held = (await _service.CheckHeldGamesAsync(client, [_appId])).FirstOrDefault();
+                    if (held?.Renewed == true)
                         Message = "A new patch came out; Modular renewed Steam's view so Play keeps working. Your files are unchanged.";
-                    }
-                    NewerText = latest.NewerThanInstalled
+                    else if (held?.Error is { } error)
+                        Message = $"Couldn't check for newer builds: {error}";
+                    NewerText = held?.Latest is { NewerThanInstalled: true } latest
                         ? $"A newer build is out: {latest.LatestBuildId?.ToString() ?? "?"}{(latest.LatestDate is { } d ? $" ({d.LocalDateTime:yyyy-MM-dd})" : "")}. You're held on yours; switch below when you're ready."
-                          + (latest.ClaimIsStale && _service.SteamRunning ? " Close Steam and refresh here so Play keeps working." : "")
+                          + (held.RenewWaiting ? " Close Steam and refresh here so Play keeps working." : "")
                         : "";
-                    BranchOffer = (await _service.FindBranchForPinAsync(_appId, client))?.Name;
+                    BranchOffer = held?.Branch?.Name;
                 }
                 else
                 {

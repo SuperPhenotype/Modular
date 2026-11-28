@@ -338,21 +338,20 @@ public partial class GameDetectionViewModel
         {
             await using var session = await SteamSession.OpenStoredAsync(new SteamAccountStore(new Modular.Core.Security.DefaultSecretStore()), default);
             var client = new Modular.Core.Depots.SteamDepotClient(session);
-            if (!service.SteamRunning)
+            var statuses = await service.CheckHeldGamesAsync(client, held.Select(g => (uint)g.AppId).ToList());
+            var renewed = statuses.Count(s => s.Renewed);
+            if (renewed > 0)
+                StatusMessage = $"Renewed {renewed} held game(s) after a new patch: Steam sees them as up to date again.";
+            foreach (var status in statuses)
             {
-                var renewed = await service.RenewAsync(client);
-                if (renewed.Count > 0)
-                    StatusMessage = $"Renewed {renewed.Count} held game(s) after a new patch: Steam sees them as up to date again.";
-            }
-            foreach (var g in held)
-            {
-                var latest = await service.CheckLatestAsync((uint)g.AppId, client);
+                if (held.FirstOrDefault(g => (uint)g.AppId == status.AppId) is not { } g || status.Latest is not { } latest)
+                    continue;
                 g.NewerBuildText = latest.NewerThanInstalled
                     ? $"Newer build out: {latest.LatestBuildId?.ToString() ?? "?"}{(latest.LatestDate is { } d ? $" ({d.LocalDateTime:yyyy-MM-dd})" : "")}"
                     : null;
-                if (latest.ClaimIsStale)
+                if (status.RenewWaiting)
                     g.NewerBuildText += " · close Steam and open Modular to keep Play working";
-                if (await service.FindBranchForPinAsync((uint)g.AppId, client) is { } branch)
+                if (status.Branch is { } branch)
                 {
                     g.NewerBuildText = (g.NewerBuildText ?? "Held on its build")
                         + $" · Steam now serves your build as branch \"{branch.Name}\": pin it there from the game's Versions so it never needs renewing";

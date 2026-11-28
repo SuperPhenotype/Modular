@@ -56,7 +56,10 @@ internal sealed class ProfileContext : IAsyncDisposable
     {
         var services = await RuntimeServices.InitializeMinimalAsync(settings.Verbose);
         var db = await DeployCommand.OpenDatabaseAsync();
-        var snapshots = new SnapshotManager(db, new ChangesetManager(db));
+        var snapshots = new SnapshotManager(db, new ChangesetManager(db))
+        {
+            Reacquirer = new Modular.Core.Downloads.ArchiveReacquirer(services.CreateBackendRegistry())
+        };
         var install = services.CreateInstallationService(db);
         var installation = await install.Deployment.ResolveInstallationAsync(settings.Game);
         if (installation is null)

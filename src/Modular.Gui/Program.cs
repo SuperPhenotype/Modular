@@ -245,7 +245,11 @@ sealed class Program
             var db = sp.GetRequiredService<ModularDatabase>();
             var changesetManager = sp.GetRequiredService<ChangesetManager>();
             var logger = sp.GetService<ILogger<SnapshotManager>>();
-            return new SnapshotManager(db, changesetManager, logger);
+            // A restore (or profile switch) that needs a released archive downloads it again.
+            return new SnapshotManager(db, changesetManager, logger)
+            {
+                Reacquirer = new Modular.Core.Downloads.ArchiveReacquirer(sp.GetRequiredService<BackendRegistry>())
+            };
         });
         services.AddSingleton(sp =>
         {
