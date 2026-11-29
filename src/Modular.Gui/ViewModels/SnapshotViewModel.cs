@@ -343,8 +343,8 @@ public partial class SnapshotViewModel : ViewModelBase
     {
         if (_snapshotManager == null || _profiles == null || _dialogService == null || snapshot == null || SelectedGame == null)
             return;
-        var name = await _dialogService.ShowInputAsync("Make a profile",
-            "Profile name (a new one, or an existing profile to set to this snapshot):", snapshot.Name);
+        var name = await _dialogService.ShowInputAsync("Make Profile",
+            "Profile name. Enter an existing profile's name to assign this snapshot to it:", snapshot.Name);
         if (string.IsNullOrWhiteSpace(name))
             return;
         try
@@ -355,16 +355,16 @@ public partial class SnapshotViewModel : ViewModelBase
                 ?? SelectedGame.AppId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (await _profiles.FindAsync(gameKey, name) is { } existing)
             {
-                if (!await _dialogService.ShowConfirmationAsync("Make a profile",
-                        $"Set profile {existing.Name} to this snapshot? Its current state stays in the snapshot history."))
+                if (!await _dialogService.ShowConfirmationAsync("Assign Snapshot",
+                        $"Assign this snapshot to profile {existing.Name}?\n\nThe profile's current state remains in the snapshot history."))
                     return;
                 await _profiles.AttachSnapshotAsync(existing.ProfileId, snapshot.SnapshotId);
-                StatusMessage = $"Profile {existing.Name} is now this snapshot. Switch to it from the game's page to put it in place.";
+                StatusMessage = $"Assigned this snapshot to profile {existing.Name}. Activate the profile from the game's page to apply it.";
             }
             else
             {
                 var created = await _profiles.CreateFromSnapshotAsync(gameKey, snapshot.SnapshotId, name);
-                StatusMessage = $"Made profile {created.Name} from this snapshot. Switch to it from the game's page.";
+                StatusMessage = $"Created profile {created.Name} from this snapshot. Activate it from the game's page to apply it.";
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)

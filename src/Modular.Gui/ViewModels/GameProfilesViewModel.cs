@@ -20,7 +20,7 @@ public sealed class GameProfileRow(GameProfile profile, bool isActive, int modCo
     {
         modCount == 1 ? "1 mod" : $"{modCount} mods",
         build is not null ? build.Label : null,
-        $"saved {Profile.UpdatedAt.LocalDateTime:yyyy-MM-dd HH:mm}",
+        $"last saved {Profile.UpdatedAt.LocalDateTime:yyyy-MM-dd HH:mm}",
     }.Where(x => x is not null));
 }
 
@@ -57,7 +57,7 @@ public partial class GameProfilesViewModel : ViewModelBase
     // Designer constructor
     public GameProfilesViewModel() : this(() => Task.FromResult<ProfileGame?>(null), null, null, null, null)
     {
-        ActiveText = "On profile Solo";
+        ActiveText = "Active profile: Solo";
     }
 
     public GameProfilesViewModel(Func<Task<ProfileGame?>> game, GameProfileService? profiles,
@@ -82,7 +82,7 @@ public partial class GameProfilesViewModel : ViewModelBase
             var game = await _game();
             if (game is null)
             {
-                ActiveText = "Profiles start once a mod is installed for this game.";
+                ActiveText = "Profiles become available once a mod is installed for this game.";
                 Profiles.Clear();
                 OnPropertyChanged(nameof(HasProfiles));
                 return;
@@ -104,13 +104,13 @@ public partial class GameProfilesViewModel : ViewModelBase
             OnPropertyChanged(nameof(HasProfiles));
             ActiveText = active is null
                 ? Profiles.Count == 0
-                    ? "No profiles yet. Save the current mods as one (say \"Solo\"), then make others for other playthroughs."
-                    : "Not on a profile: the current mods aren't saved to one."
-                : $"On profile {active.Name}. Changes you make are saved into it when you switch away.";
+                    ? "No profiles. A profile saves the game's mod configuration as a named loadout, such as Solo or Multiplayer, that you can switch between."
+                    : "No profile is active. The current mod configuration is not saved to a profile."
+                : $"Active profile: {active.Name}. Changes to the mod configuration are saved to this profile when another profile is activated.";
         }
         catch (Exception ex)
         {
-            Message = $"Couldn't read profiles: {ex.Message}";
+            Message = $"Profiles could not be loaded: {ex.Message}";
         }
     }
 
@@ -119,11 +119,11 @@ public partial class GameProfilesViewModel : ViewModelBase
     {
         if (_profiles is null || _dialogs is null || IsBusy || await _game() is not { } game)
             return;
-        var name = await _dialogs.ShowInputAsync("New profile",
-            "Name for a profile of the mods as they are now (e.g. Solo, Family multiplayer):", "Solo");
+        var name = await _dialogs.ShowInputAsync("New Profile",
+            "Profile name (for example, Solo or Multiplayer):", "");
         if (string.IsNullOrWhiteSpace(name))
             return;
-        await RunAsync("Saving the profile…", async () =>
+        await RunAsync("Creating profile…", async () =>
         {
             // The loadout being left keeps its changes, as when switching.
             var profile = await Task.Run(async () =>
@@ -131,7 +131,7 @@ public partial class GameProfilesViewModel : ViewModelBase
                 await _profiles.SaveActiveAsync(game);
                 return await _profiles.CreateFromCurrentAsync(game, name);
             });
-            return $"Saved the current mods as profile {profile.Name}; you're on it now.";
+            return $"Created profile {profile.Name} and made it the active profile.";
         });
     }
 
@@ -141,7 +141,7 @@ public partial class GameProfilesViewModel : ViewModelBase
         if (_profiles is null || await _game() is not { } game)
             return;
         await RunAsync("Saving…", async () =>
-            await Task.Run(() => _profiles.SaveActiveAsync(game)) is { } p ? $"Saved the current mods into {p.Name}." : "Not on a profile.");
+            await Task.Run(() => _profiles.SaveActiveAsync(game)) is { } p ? $"Saved the current mod configuration to {p.Name}." : "No profile is active.");
     }
 
     [RelayCommand]
@@ -149,12 +149,12 @@ public partial class GameProfilesViewModel : ViewModelBase
     {
         if (_profiles is null || row is null || row.IsActive || IsBusy || await _game() is not { } game)
             return;
-        if (_dialogs is not null && !await _dialogs.ShowConfirmationAsync("Switch profile",
-                $"Switch {game.Name} to profile {row.Name}?\n\nThe mods as they are now are saved into the current profile first, " +
-                "so you can come back to them exactly as they are."))
+        if (_dialogs is not null && !await _dialogs.ShowConfirmationAsync("Activate Profile",
+                $"Activate profile {row.Name} for {game.Name}?\n\nThe current mod configuration is saved to the active profile first, " +
+                $"then {row.Name}'s mods are applied to the game."))
             return;
 
-        await RunAsync($"Switching to {row.Name}…", async () =>
+        await RunAsync($"Activating {row.Name}…", async () =>
         {
             using var gate = await InstallGate.EnterAsync($"switching {game.Name} to profile {row.Name}", m => Message = m);
             // The Progress is made here, on the UI thread, so its reports come back to it.
@@ -163,10 +163,10 @@ public partial class GameProfilesViewModel : ViewModelBase
             _onModsChanged?.Invoke();
             BuildOffer = result.BuildDiffers ? result.ProfileBuild : null;
             BuildOfferText = result.BuildDiffers
-                ? $"{row.Name} was set up on {result.ProfileBuild!.Label}; the game is on {result.CurrentBuild!.Label}. Switch the game's version too?"
+                ? $"{row.Name} was created on {result.ProfileBuild!.Label}; the game is currently on {result.CurrentBuild!.Label}. Switch the game to the profile's version?"
                 : "";
-            var text = $"On profile {row.Name}." + (result.Left is { } left ? $" {left.Name} is saved as you left it." : "");
-            return result.Success ? text : text + " Some mods couldn't come back: " + string.Join("; ", result.Errors);
+            var text = $"Active profile: {row.Name}." + (result.Left is { } left ? $" {left.Name} was saved." : "");
+            return result.Success ? text : text + " Some mods could not be restored: " + string.Join("; ", result.Errors);
         });
     }
 
@@ -180,19 +180,19 @@ public partial class GameProfilesViewModel : ViewModelBase
         try
         {
             IsBusy = true;
-            Message = "Working out what that build needs…";
+            Message = "Checking what the game version requires…";
             await using var session = await SteamSession.OpenStoredAsync(new SteamAccountStore(new DefaultSecretStore()), default);
             var client = new SteamDepotClient(session);
             var plan = await switcher.PlanAsync((uint)game.AppId, GameVersionSwitcher.TargetFor(build), client);
             IsBusy = false;
-            if (_dialogs is not null && !await _dialogs.ShowConfirmationAsync("Switch version",
-                    $"Switch {game.Name} to {build.Label}?\n\nDownload: {plan.DownloadBytes / 1e6:F0} MB; {plan.Items.Sum(i => i.Plan.Files.Count)} file(s) change.\n" +
-                    "Steam must be closed for the last step; Modular downloads first and asks you to close it then."))
+            if (_dialogs is not null && !await _dialogs.ShowConfirmationAsync("Switch Game Version",
+                    $"Switch {game.Name} to {build.Label}?\n\nDownload size: {plan.DownloadBytes / 1e6:F0} MB ({plan.Items.Sum(i => i.Plan.Files.Count)} files change).\n" +
+                    "The files are downloaded first. Steam must then be closed to complete the switch."))
                 return;
             IsBusy = true;
             using var gate = await InstallGate.EnterAsync($"switching {game.Name}'s version", m => Message = m);
             var outcome = await switcher.RunAsync(plan, session, client, new VersionSwitchOptions(), new Progress<string>(m => Message = m));
-            Message = outcome.Applied ? outcome.Summary : outcome.Summary + " Finish it under Versions.";
+            Message = outcome.Applied ? outcome.Summary : outcome.Summary + " Complete the switch under Versions.";
             if (outcome.Applied)
                 BuildOffer = null;
         }
@@ -212,7 +212,7 @@ public partial class GameProfilesViewModel : ViewModelBase
     {
         if (_profiles is null || _dialogs is null || row is null)
             return;
-        var name = await _dialogs.ShowInputAsync("Rename profile", "New name:", row.Name);
+        var name = await _dialogs.ShowInputAsync("Rename Profile", "New name:", row.Name);
         if (string.IsNullOrWhiteSpace(name) || name == row.Name)
             return;
         await RunAsync("Renaming…", async () => $"Renamed to {(await Task.Run(() => _profiles.RenameAsync(row.Profile.ProfileId, name))).Name}.");
@@ -223,8 +223,8 @@ public partial class GameProfilesViewModel : ViewModelBase
     {
         if (_profiles is null || row is null)
             return;
-        if (_dialogs is not null && !await _dialogs.ShowConfirmationAsync("Delete profile",
-                $"Delete profile {row.Name}? Its saved states stay in the snapshot history, and the game's mods aren't touched."))
+        if (_dialogs is not null && !await _dialogs.ShowConfirmationAsync("Delete Profile",
+                $"Delete profile {row.Name}?\n\nIts saved states remain in the snapshot history, and installed mods are not changed."))
             return;
         await RunAsync("Deleting…", async () =>
         {

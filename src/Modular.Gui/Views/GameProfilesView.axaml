@@ -17,7 +17,7 @@
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="PROFILES" Classes="eyebrow" VerticalAlignment="Center"/>
                 <Button Grid.Column="1" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsBusy}" Padding="6,2"
-                        ToolTip.Tip="Read the profiles again">
+                        ToolTip.Tip="Reload profiles">
                     <mi:MaterialIcon Kind="Refresh" Width="14" Height="14"/>
                 </Button>
             </Grid>
@@ -27,7 +27,7 @@
                 <StackPanel Spacing="6">
                     <TextBlock Text="{Binding BuildOfferText}" Foreground="{DynamicResource AccentForegroundBrush}" TextWrapping="Wrap"/>
                     <Button Command="{Binding SwitchBuildCommand}" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Left"
-                            ToolTip.Tip="Download that build and switch the game to it (Steam must be closed for the last step)">
+                            ToolTip.Tip="Downloads the game version this profile was created on and switches the game to it. Steam must be closed to complete the switch.">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <mi:MaterialIcon Kind="History" Width="14" Height="14"/>
                             <TextBlock Text="Switch game version"/>
@@ -51,17 +51,17 @@
                                 <Button Grid.Column="2" IsVisible="{Binding CanSwitch}" VerticalAlignment="Center" Margin="4,0"
                                         Command="{Binding $parent[UserControl].((vm:GameProfilesViewModel)DataContext).SwitchToCommand}"
                                         CommandParameter="{Binding}"
-                                        ToolTip.Tip="Save the current mods into the active profile, then put this profile's mods in place">
-                                    <TextBlock Text="Switch to this"/>
+                                        ToolTip.Tip="Activates this profile. The active profile's current mod configuration is saved first, then this profile's mods are applied to the game.">
+                                    <TextBlock Text="Activate"/>
                                 </Button>
                                 <Button Grid.Column="3" VerticalAlignment="Center" Margin="4,0" Padding="6,4"
                                         Command="{Binding $parent[UserControl].((vm:GameProfilesViewModel)DataContext).RenameCommand}"
-                                        CommandParameter="{Binding}" ToolTip.Tip="Rename">
+                                        CommandParameter="{Binding}" ToolTip.Tip="Rename profile">
                                     <mi:MaterialIcon Kind="PencilOutline" Width="14" Height="14"/>
                                 </Button>
                                 <Button Grid.Column="4" VerticalAlignment="Center" Margin="4,0" Padding="6,4"
                                         Command="{Binding $parent[UserControl].((vm:GameProfilesViewModel)DataContext).DeleteCommand}"
-                                        CommandParameter="{Binding}" ToolTip.Tip="Delete the profile (its saved states stay in the snapshot history)">
+                                        CommandParameter="{Binding}" ToolTip.Tip="Deletes this profile. Its saved states remain in the snapshot history, and installed mods are not changed.">
                                     <mi:MaterialIcon Kind="DeleteOutline" Width="14" Height="14"/>
                                 </Button>
                             </Grid>
@@ -72,15 +72,15 @@
 
             <WrapPanel IsEnabled="{Binding !IsBusy}">
                 <Button Classes="accent" Command="{Binding NewProfileCommand}" Margin="0,0,8,6"
-                        ToolTip.Tip="Save the mods as they are now as a new profile, and put the game on it">
+                        ToolTip.Tip="Creates a profile from the game's current mod configuration and makes it the active profile.">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <mi:MaterialIcon Kind="Plus" Width="14" Height="14"/>
-                        <TextBlock Text="New profile from current mods"/>
+                        <TextBlock Text="New profile"/>
                     </StackPanel>
                 </Button>
                 <Button Command="{Binding SaveNowCommand}" Margin="0,0,8,6"
-                        ToolTip.Tip="Save the current mods into the active profile now (switching does this too)">
-                    <TextBlock Text="Save to active profile"/>
+                        ToolTip.Tip="Saves the current mod configuration to the active profile. This also happens automatically when you activate another profile.">
+                    <TextBlock Text="Save profile"/>
                 </Button>
             </WrapPanel>
 

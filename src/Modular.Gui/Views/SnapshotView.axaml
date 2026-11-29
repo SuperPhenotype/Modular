@@ -141,7 +141,7 @@
                     <Button Command="{Binding MakeProfileCommand}"
                             CommandParameter="{Binding SelectedSnapshot}"
                             IsEnabled="{Binding SelectedSnapshot, Converter={x:Static ObjectConverters.IsNotNull}}"
-                            ToolTip.Tip="Make this snapshot a profile: a new named loadout, or an existing profile's state">
+                            ToolTip.Tip="Creates a profile from this snapshot, or assigns this snapshot to an existing profile.">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <mi:MaterialIcon Kind="AccountPlusOutline" Width="16" Height="16"/>
                             <TextBlock Text="Make profile"/>
