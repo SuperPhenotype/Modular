@@ -25,12 +25,12 @@ public sealed class InstalledModsServiceTests : IAsyncLifetime
         _game = NewDir("game");
     }
 
-    private async Task<string> InstallAsync(string modId, string file)
+    private async Task<string> InstallAsync(string? modId, string file, string? archiveName = null)
     {
-        var archive = Path.Combine(NewDir("zip"), modId + ".zip");
+        var archive = Path.Combine(NewDir("zip"), (archiveName ?? modId) + ".zip");
         using (var zip = new ZipArchive(File.Create(archive), ZipArchiveMode.Create))
         using (var writer = new StreamWriter(zip.CreateEntry(file).Open()))
-            writer.Write(modId);
+            writer.Write(file);
         var result = await _install.InstallAsync(archive, _game, new ModInstallationOptions { ModId = modId, AllowOverwrite = true, AutoSnapshot = false });
         result.Success.Should().BeTrue(result.Error);
         return result.GameKey!;
@@ -98,6 +98,35 @@ public sealed class InstalledModsServiceTests : IAsyncLifetime
             {
                 // Test cleanup only.
             }
+        }
+    }
+
+    [Fact]
+    public async Task AModNamedAfterItsNexusFile_IsListedByItsName()
+    {
+        var key = await InstallAsync(null, "archive/pc/mod/c.archive", "Chrysalis 29272 1.9.2 2026-11-28T09-14Z vD6JDHMD8");
+
+        (await _mods.ListAsync(key)).Single().Name.Should().Be("Chrysalis");
+    }
+
+    [Fact]
+    public async Task EveryChangeToAModSet_IsAnnounced()
+    {
+        var changed = new List<string>();
+        void OnChanged(object? _, string key) { lock (changed) changed.Add(key); }
+        GameModRepository.Changed += OnChanged;
+        try
+        {
+            var key = await InstallAsync("mod-a", "data/a.txt");
+            await _mods.SetEnabledAsync(_game, ["mod-a"], enabled: false);
+            await _mods.RemoveAsync(_game, "mod-a");
+
+            lock (changed)
+                changed.Count(k => k == key).Should().BeGreaterThanOrEqualTo(3);
+        }
+        finally
+        {
+            GameModRepository.Changed -= OnChanged;
         }
     }
 }

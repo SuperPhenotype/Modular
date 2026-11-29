@@ -60,6 +60,8 @@ public partial class GamePageViewModel : ViewModelBase
         _shortcuts = owner is null ? null : SteamShortcutService.ForCurrentUser();
         LoadArt();
         _ = LoadModsAsync();
+        // The list follows every change to this game's mods, wherever it was made.
+        Modular.Core.Deployment.GameModRepository.Changed += OnModsChanged;
         if (!game.IsShortcut && owner is not null)
             Versions = new GameVersionsViewModel((uint)game.AppId, game.DisplayName, dialogs, owner.Snapshots, owner.InstallService,
                 onModsChanged: () => _ = LoadModsAsync());
@@ -424,6 +426,11 @@ public partial class GamePageViewModel : ViewModelBase
     }
 
     /// <summary>Shown again from the games list: re-reads the mod list unless an operation here is still running.</summary>
+    private Services.DispatcherReload? _reload;
+
+    private void OnModsChanged(object? sender, string gameKey) =>
+        (_reload ??= new Services.DispatcherReload(() => { if (IsWorking) _reload!.Request(); else _ = LoadModsAsync(); })).Request();
+
     internal void Reopened()
     {
         if (!IsWorking)

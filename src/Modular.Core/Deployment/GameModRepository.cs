@@ -30,12 +30,62 @@ public sealed class GameModRepository
     }
 
     /// <summary>
+    /// Raised after any change to a game's mod set (installed, removed, enabled, reordered,
+    /// renamed, restored), with the game's key; from whichever thread made the change. Every
+    /// list of a game's mods listens to this one event, so none goes stale after a change made
+    /// elsewhere in the same process.
+    /// </summary>
+    public static event EventHandler<string>? Changed;
+
+    private static void RaiseChanged(string gameKey) => Changed?.Invoke(null, gameKey);
+
+    public async Task<GameModRecord> UpsertAsync(GameModRecord record, CancellationToken ct = default)
+    {
+        var result = await UpsertCoreAsync(record, ct);
+        RaiseChanged(record.GameKey);
+        return result;
+    }
+
+    public async Task<bool> RemoveAsync(string gameKey, string modId, CancellationToken ct = default)
+    {
+        var result = await RemoveCoreAsync(gameKey, modId, ct);
+        RaiseChanged(gameKey);
+        return result;
+    }
+
+    public async Task<bool> SetEnabledAsync(string gameKey, string modId, bool enabled, CancellationToken ct = default)
+    {
+        var result = await SetEnabledCoreAsync(gameKey, modId, enabled, ct);
+        RaiseChanged(gameKey);
+        return result;
+    }
+
+    public async Task<bool> SetDisplayNameAsync(string gameKey, string modId, string displayName, CancellationToken ct = default)
+    {
+        var result = await SetDisplayNameCoreAsync(gameKey, modId, displayName, ct);
+        RaiseChanged(gameKey);
+        return result;
+    }
+
+    public async Task ReplaceAllAsync(string gameKey, IReadOnlyList<GameModRecord> records, CancellationToken ct = default)
+    {
+        await ReplaceAllCoreAsync(gameKey, records, ct);
+        RaiseChanged(gameKey);
+    }
+
+    private async Task SetPositionsAsync(string gameKey, IReadOnlyList<string> modIdsInOrder, string column, Func<GameModRecord, int> current, CancellationToken ct)
+    {
+        await SetPositionsCoreAsync(gameKey, modIdsInOrder, column, current, ct);
+        RaiseChanged(gameKey);
+    }
+
+    /// <summary>
     /// Records a mod as part of a game's deployment, or updates it if already present.
     /// </summary>
     /// <param name="record">The mod to record. A null order appends it.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The stored record, with its resolved order index.</returns>
-    public async Task<GameModRecord> UpsertAsync(
+    private async Task<GameModRecord> UpsertCoreAsync(
         GameModRecord record, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(record);
@@ -195,7 +245,7 @@ public sealed class GameModRepository
     /// <param name="modId">Mod identifier.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>True when a row was removed.</returns>
-    public async Task<bool> RemoveAsync(
+    private async Task<bool> RemoveCoreAsync(
         string gameKey, string modId, CancellationToken ct = default)
     {
         var connection = await _database.GetConnectionAsync();
@@ -240,7 +290,7 @@ public sealed class GameModRepository
 
     // Numbers the named mods 0..n in the given order, then the rest in their current
     // order by the same column. The column is a constant from this class, never input.
-    private async Task SetPositionsAsync(
+    private async Task SetPositionsCoreAsync(
         string gameKey,
         IReadOnlyList<string> modIdsInOrder,
         string column,
@@ -301,7 +351,7 @@ public sealed class GameModRepository
     /// <param name="enabled">Whether the mod should be deployed.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>True when a row was updated.</returns>
-    public async Task<bool> SetEnabledAsync(
+    private async Task<bool> SetEnabledCoreAsync(
         string gameKey, string modId, bool enabled, CancellationToken ct = default)
     {
         var connection = await _database.GetConnectionAsync();
@@ -358,7 +408,7 @@ public sealed class GameModRepository
 
     /// <summary>Sets the name a mod is listed under.</summary>
     /// <returns>True when a row was updated.</returns>
-    public async Task<bool> SetDisplayNameAsync(
+    private async Task<bool> SetDisplayNameCoreAsync(
         string gameKey, string modId, string displayName, CancellationToken ct = default)
     {
         var connection = await _database.GetConnectionAsync();
@@ -404,7 +454,7 @@ public sealed class GameModRepository
     /// Used by snapshot restore, which must reach the recorded state in one step and then
     /// deploy exactly once — not purge and redeploy per mod.
     /// </remarks>
-    public async Task ReplaceAllAsync(
+    private async Task ReplaceAllCoreAsync(
         string gameKey, IReadOnlyList<GameModRecord> records, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(records);

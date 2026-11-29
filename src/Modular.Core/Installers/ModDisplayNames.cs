@@ -50,8 +50,18 @@ public static partial class ModDisplayNames
             }
         }
         var m = NexusFileName().Match(stem);
-        return m.Success ? Tidy(m.Groups["name"].Value) : null;
+        if (m.Success)
+            return Tidy(m.Groups["name"].Value);
+        var current = NexusCurrentFileName().Match(stem);
+        return current.Success ? Tidy(current.Groups["name"].Value) : null;
     }
+
+    /// <summary>
+    /// Whether a name is just an archive's file name, so a better one can be read from it
+    /// (a mod installed from Downloads is registered under its file name).
+    /// </summary>
+    public static bool IsArchiveStem(string name, string? archivePath) =>
+        archivePath is not null && string.Equals(name, Path.GetFileNameWithoutExtension(archivePath), StringComparison.Ordinal);
 
     // Drops the leading "<modId> <fileId> " some Nexus downloads carry, and underscores.
     private static string Tidy(string name) =>
@@ -62,4 +72,8 @@ public static partial class ModDisplayNames
 
     [GeneratedRegex(@"^(?<name>.+?)-\d+(-[\w.]+)*-\d{9,11}$")]
     private static partial Regex NexusFileName();
+
+    // Nexus' current downloads: "Chrysalis 29272 1.9.2 2026-11-28T09-14Z vD6JDHMD8".
+    [GeneratedRegex(@"^(?<name>.+?) \d+ \S+ \d{4}-\d{2}-\d{2}T\d{2}-\d{2}Z \w+$")]
+    private static partial Regex NexusCurrentFileName();
 }

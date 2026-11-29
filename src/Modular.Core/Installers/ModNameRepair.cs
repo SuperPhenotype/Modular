@@ -53,12 +53,23 @@ public sealed class ModNameRepair
                 var parts = shown.Split('-', 2);
                 var isSuffixed = parts.Length == 2 && ModDisplayNames.IsNumericId(parts[0])
                     && parts[1].Length > 0 && parts[1].All(c => char.IsAsciiDigit(c) || char.IsAsciiLetterLower(c) || c == '-');
+                var archive = mod.ChangesetId is { } cs ? (await changesets.GetChangesetAsync(cs, ct))?.ArchivePath : null;
+
+                // Named after its archive file ("Chrysalis 29272 1.9.2 2026-11-28T09-14Z vD6JDHMD8").
+                if (ModDisplayNames.IsArchiveStem(shown, archive) &&
+                    ModDisplayNames.FromArchiveFileName(archive!, null) is { } fromFile && fromFile != shown)
+                {
+                    fixes.Add(new ModNameFix(key, mod.ModId, fromFile, "archive name"));
+                    if (apply)
+                        await repo.SetDisplayNameAsync(key, mod.ModId, fromFile, ct);
+                    continue;
+                }
+
                 if (!(ModDisplayNames.IsNumericId(shown) || isSuffixed))
                     continue;
                 var listed = parts[0];
                 var fileNumber = isSuffixed ? parts[1] : null;
 
-                var archive = mod.ChangesetId is { } cs ? (await changesets.GetChangesetAsync(cs, ct))?.ArchivePath : null;
                 string? name = null;
                 var source = "";
                 if (_cache is not null && int.TryParse(listed, out var id))

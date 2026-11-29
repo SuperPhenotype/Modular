@@ -697,10 +697,12 @@ public class ModInstallationService
                     InstallerId = selection.Installer.InstallerId,
                     StagingPath = stagingDirectory!,
                     InstallChoices = result.InstallChoices,
+                    // A mod installed by its number, or named after its archive, gets the name
+                    // the archive's file name carries ("Chrysalis", not the whole file name).
                     DisplayName = options.DisplayName
-                        ?? (ModDisplayNames.IsNumericId(options.ModId)
-                            ? ModDisplayNames.FromArchiveFileName(archivePath, options.ModId) ?? options.ModId
-                            : options.ModId),
+                        ?? (ModDisplayNames.IsNumericId(options.ModId) || ModDisplayNames.IsArchiveStem(modId, archivePath)
+                            ? ModDisplayNames.FromArchiveFileName(archivePath, options.ModId) ?? modId
+                            : modId),
                     Source = options.Source,
                     SourceFileId = options.SourceFileId,
                     ChangesetId = changesetId

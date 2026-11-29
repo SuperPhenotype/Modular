@@ -32,6 +32,7 @@ public partial class InstalledModsViewModel : ViewModelBase
     // deployment. Legacy installs went straight into the game folder and have no switch.
     private readonly Dictionary<string, bool> _enabledOf = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _nameOf = new(StringComparer.Ordinal);
+    private Services.DispatcherReload? _reload;
 
     [ObservableProperty]
     private ObservableCollection<ChangesetDisplayModel> _changesets = new();
@@ -110,6 +111,9 @@ public partial class InstalledModsViewModel : ViewModelBase
         _gameScanner = gameScanner;
 
         _ = RefreshInstalledAsync();
+        // The list follows every change to any game's mods, wherever it was made.
+        Modular.Core.Deployment.GameModRepository.Changed += (_, _) =>
+            (_reload ??= new Services.DispatcherReload(() => { if (IsLoading) _reload!.Request(); else _ = RefreshInstalledAsync(); })).Request();
     }
 
     partial void OnSelectedGameChanged(GameFilterOption? value) => ApplyGameFilter();
