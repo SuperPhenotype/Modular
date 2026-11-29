@@ -72,15 +72,11 @@
 
             <WrapPanel IsEnabled="{Binding !IsBusy}">
                 <Button Classes="accent" Command="{Binding NewProfileCommand}" Margin="0,0,8,6"
-                        ToolTip.Tip="Creates a profile from the game's current mod configuration and makes it the active profile.">
+                        ToolTip.Tip="Saves the game's current mod configuration as a new named profile and makes it the active profile.">
                     <StackPanel Orientation="Horizontal" Spacing="5">
-                        <mi:MaterialIcon Kind="Plus" Width="14" Height="14"/>
-                        <TextBlock Text="New profile"/>
+                        <mi:MaterialIcon Kind="ContentSaveOutline" Width="14" Height="14"/>
+                        <TextBlock Text="Save profile"/>
                     </StackPanel>
-                </Button>
-                <Button Command="{Binding SaveNowCommand}" Margin="0,0,8,6"
-                        ToolTip.Tip="Saves the current mod configuration to the active profile. This also happens automatically when you activate another profile.">
-                    <TextBlock Text="Save profile"/>
                 </Button>
             </WrapPanel>
 

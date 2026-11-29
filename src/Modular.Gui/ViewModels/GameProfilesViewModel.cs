@@ -104,7 +104,7 @@ public partial class GameProfilesViewModel : ViewModelBase
             OnPropertyChanged(nameof(HasProfiles));
             ActiveText = active is null
                 ? Profiles.Count == 0
-                    ? "No profiles. A profile saves the game's mod configuration as a named loadout, such as Solo or Multiplayer, that you can switch between."
+                    ? "No profiles. Save the game's current mod configuration as a named profile, such as Solo or Multiplayer, to switch between loadouts."
                     : "No profile is active. The current mod configuration is not saved to a profile."
                 : $"Active profile: {active.Name}. Changes to the mod configuration are saved to this profile when another profile is activated.";
         }
@@ -119,11 +119,11 @@ public partial class GameProfilesViewModel : ViewModelBase
     {
         if (_profiles is null || _dialogs is null || IsBusy || await _game() is not { } game)
             return;
-        var name = await _dialogs.ShowInputAsync("New Profile",
+        var name = await _dialogs.ShowInputAsync("Save Profile",
             "Profile name (for example, Solo or Multiplayer):", "");
         if (string.IsNullOrWhiteSpace(name))
             return;
-        await RunAsync("Creating profile…", async () =>
+        await RunAsync("Saving profile…", async () =>
         {
             // The loadout being left keeps its changes, as when switching.
             var profile = await Task.Run(async () =>
@@ -131,17 +131,8 @@ public partial class GameProfilesViewModel : ViewModelBase
                 await _profiles.SaveActiveAsync(game);
                 return await _profiles.CreateFromCurrentAsync(game, name);
             });
-            return $"Created profile {profile.Name} and made it the active profile.";
+            return $"Saved profile {profile.Name}. It is now the active profile.";
         });
-    }
-
-    [RelayCommand]
-    private async Task SaveNowAsync()
-    {
-        if (_profiles is null || await _game() is not { } game)
-            return;
-        await RunAsync("Saving…", async () =>
-            await Task.Run(() => _profiles.SaveActiveAsync(game)) is { } p ? $"Saved the current mod configuration to {p.Name}." : "No profile is active.");
     }
 
     [RelayCommand]
