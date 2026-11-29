@@ -31,6 +31,7 @@ public partial class InstalledModsViewModel : ViewModelBase
     // Whether each changeset's mod is switched on, for the mods that are part of a game's
     // deployment. Legacy installs went straight into the game folder and have no switch.
     private readonly Dictionary<string, bool> _enabledOf = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _nameOf = new(StringComparer.Ordinal);
 
     [ObservableProperty]
     private ObservableCollection<ChangesetDisplayModel> _changesets = new();
@@ -197,6 +198,7 @@ public partial class InstalledModsViewModel : ViewModelBase
     private async Task LoadEnabledStatesAsync(IReadOnlyList<ChangesetRecord> installed)
     {
         _enabledOf.Clear();
+        _nameOf.Clear();
 
         var managed = installed
             .Where(r => r.ManagedBy == ChangesetOwnership.Deployment &&
@@ -206,15 +208,21 @@ public partial class InstalledModsViewModel : ViewModelBase
         foreach (var game in managed)
         {
             var enabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            var mods = _installService!.Deployment.Mods;
+            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var service = new InstalledModsService(_installService!);
             var key = game.Key;
-            foreach (var mod in await Task.Run(() => mods.ListAsync(key)))
+            foreach (var mod in await Task.Run(() => service.ListAsync(key)))
+            {
                 enabled[mod.ModId] = mod.Enabled;
+                names[mod.ModId] = mod.Name;
+            }
 
             foreach (var record in game)
             {
                 if (enabled.TryGetValue(record.ModId!, out var on))
                     _enabledOf[record.ChangesetId] = on;
+                if (names.TryGetValue(record.ModId!, out var name))
+                    _nameOf[record.ChangesetId] = name;
             }
         }
     }
@@ -309,13 +317,14 @@ public partial class InstalledModsViewModel : ViewModelBase
 
             _records[record.ChangesetId] = record;
 
-            if (!MatchesSearch(record, terms))
+            var displayName = _nameOf.GetValueOrDefault(record.ChangesetId) ?? record.ModId ?? "Unknown";
+            if (!MatchesSearch(record, displayName, terms))
                 continue;
 
             Changesets.Add(new ChangesetDisplayModel
             {
                 ChangesetId = record.ChangesetId,
-                ModId = record.ModId ?? "Unknown",
+                ModId = displayName,
                 Game = names.GetValueOrDefault(key, key),
                 TargetDirectory = record.TargetDirectory ?? "Unknown",
                 ArchivePath = record.ArchivePath ?? "",
@@ -342,13 +351,14 @@ public partial class InstalledModsViewModel : ViewModelBase
     // Every term has to appear, in any order and any case, in the mod's name, the archive
     // it was installed from, or its changeset id. Words rather than one phrase, because mod
     // ids join their words with spaces, dashes or underscores ("Highlight North v2.0.0-7613").
-    private static bool MatchesSearch(ChangesetRecord record, string[] terms)
+    private static bool MatchesSearch(ChangesetRecord record, string displayName, string[] terms)
     {
         if (terms.Length == 0)
             return true;
 
         var haystack = string.Join(
             '\n',
+            displayName,
             record.ModId ?? string.Empty,
             Path.GetFileName(record.ArchivePath ?? string.Empty),
             record.ChangesetId);
@@ -642,21 +652,14 @@ public partial class InstalledModsViewModel : ViewModelBase
 
                 try
                 {
-                    var resolved = await _installService.ResolveGameAsync(_records[gameRows[0].ChangesetId]);
-                    if (resolved == null)
-                    {
-                        failures.Add($"{gameName}: the game could not be found on disk.");
-                        continue;
-                    }
-
-                    var installation = resolved.Value.Installation;
                     var modIds = gameRows.Select(r => _records[r.ChangesetId].ModId!).ToList();
-                    var result = await Task.Run(() =>
-                        _installService.Deployment.SetEnabledAsync(installation, modIds, enabled));
+                    var gameKey = game.Key;
+                    var toggled = await Task.Run(() =>
+                        new InstalledModsService(_installService).SetEnabledAsync(gameKey, modIds, enabled));
 
-                    if (!result.Success)
+                    if (!toggled.Success)
                     {
-                        failures.Add($"{gameName}: {result.Error ?? "unknown error"}");
+                        failures.Add($"{gameName}: {toggled.Error ?? (toggled.Unknown.Count > 0 ? $"not installed: {string.Join(", ", toggled.Unknown)}" : "unknown error")}");
                         continue;
                     }
 
@@ -667,7 +670,8 @@ public partial class InstalledModsViewModel : ViewModelBase
                     }
 
                     changed += gameRows.Count;
-                    notes.AddRange(DescribeDeploymentNotes(result));
+                    if (toggled.Deployment is { } result)
+                        notes.AddRange(DescribeDeploymentNotes(result));
                 }
                 catch (Exception ex)
                 {

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Modular.Core.ModLists;
 using Modular.Core.Snapshots;
 using Modular.Core.Steam;
@@ -109,11 +110,10 @@ public partial class GamePageViewModel : ViewModelBase
                 ModsSummary = "No mods installed through Modular.";
                 return;
             }
-            var mods = await install.Deployment.Mods.ListAsync(key);
+            var mods = await Task.Run(() => new Modular.Core.Deployment.InstalledModsService(install).ListAsync(key));
             Mods.Clear();
             foreach (var m in mods)
-                Mods.Add(new GameModRow(string.IsNullOrWhiteSpace(m.DisplayName) ? m.ModId : m.DisplayName!, m.Enabled,
-                    m.InstallerId ?? "", m.InstalledAtUtc is { } at && DateTimeOffset.TryParse(at, out var t) ? t.LocalDateTime.ToString("yyyy-MM-dd") : ""));
+                Mods.Add(new GameModRow(m.ModId, m.Name, m.Enabled, m.InstallerId ?? "", m.InstalledAt?.LocalDateTime.ToString("yyyy-MM-dd") ?? ""));
             var enabled = mods.Count(m => m.Enabled);
             if (!Game.IsShortcut && mods.Count > 0 && await install.Deployment.Mods.GetDeployBuildAsync(key) is { } deployed)
             {
@@ -131,6 +131,74 @@ public partial class GamePageViewModel : ViewModelBase
         {
             ModsSummary = $"Couldn't read installed mods: {ex.Message}";
         }
+    }
+
+    /// <summary>Hands archives the user picks to the Install tab, with this game selected as the target.</summary>
+    [RelayCommand]
+    private async Task InstallModsAsync()
+    {
+        if (_dialogs is null)
+            return;
+        var files = await _dialogs.ShowFileBrowserAsync("Select Mod Archives to Install", allowMultiple: true);
+        if (files.Count == 0)
+            return;
+        WeakReferenceMessenger.Default.Send(
+            new Messages.SendToInstallerMessage(files, navigate: true, targetAppId: Game.IsShortcut ? null : Game.AppId));
+    }
+
+    /// <summary>Enables or disables a mod, then redeploys the game.</summary>
+    [RelayCommand]
+    private async Task ToggleModAsync(GameModRow? row)
+    {
+        if (row is null || IsWorking || _owner?.InstallService is not { } install || await GameKeyAsync() is not { } key)
+            return;
+        IsWorking = true;
+        ActionStatus = $"{(row.Enabled ? "Disabling" : "Enabling")} {row.Name}…";
+        try
+        {
+            using var gate = await InstallGate.EnterAsync($"{(row.Enabled ? "disabling" : "enabling")} {row.Name}", m => ActionStatus = m);
+            var result = await Task.Run(() => new Modular.Core.Deployment.InstalledModsService(install).SetEnabledAsync(key, [row.ModId], !row.Enabled));
+            ActionStatus = result.Success
+                ? $"{(row.Enabled ? "Disabled" : "Enabled")} {row.Name}."
+                : $"Could not {(row.Enabled ? "disable" : "enable")} {row.Name}: {result.Error}";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        {
+            ActionStatus = ex.Message;
+        }
+        finally
+        {
+            IsWorking = false;
+        }
+        await LoadModsAsync();
+    }
+
+    /// <summary>Uninstalls a mod from this game, then redeploys it.</summary>
+    [RelayCommand]
+    private async Task RemoveModAsync(GameModRow? row)
+    {
+        if (row is null || IsWorking || _owner?.InstallService is not { } install || await GameKeyAsync() is not { } key)
+            return;
+        if (_dialogs is not null && !await _dialogs.ShowConfirmationAsync("Remove Mod",
+                $"Remove {row.Name} from {Game.DisplayName}?\n\nIts files are removed from the game folder."))
+            return;
+        IsWorking = true;
+        ActionStatus = $"Removing {row.Name}…";
+        try
+        {
+            using var gate = await InstallGate.EnterAsync($"removing {row.Name}", m => ActionStatus = m);
+            var result = await Task.Run(() => new Modular.Core.Deployment.InstalledModsService(install).RemoveAsync(key, row.ModId));
+            ActionStatus = result.Success ? $"Removed {row.Name}." : $"Could not remove {row.Name}: {result.Error}";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        {
+            ActionStatus = ex.Message;
+        }
+        finally
+        {
+            IsWorking = false;
+        }
+        await LoadModsAsync();
     }
 
     private void LoadArt()
@@ -395,7 +463,8 @@ public partial class GamePageViewModel : ViewModelBase
 }
 
 /// <summary>One installed mod on a game's page.</summary>
-public sealed record GameModRow(string Name, bool Enabled, string Installer, string InstalledOn)
+public sealed record GameModRow(string ModId, string Name, bool Enabled, string Installer, string InstalledOn)
 {
     public string StateText => Enabled ? "Enabled" : "Disabled";
+    public string ToggleLabel => Enabled ? "Disable" : "Enable";
 }

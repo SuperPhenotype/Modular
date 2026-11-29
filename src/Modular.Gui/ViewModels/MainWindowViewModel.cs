@@ -186,6 +186,9 @@ public partial class MainWindowViewModel : ViewModelBase
                     added++;
                 }
 
+                if (m.TargetAppId is { } appId)
+                    installVm.SelectGame(appId);
+
                 if (m.Navigate)
                 {
                     ModManagerViewModel.SelectedTabIndex = 0;

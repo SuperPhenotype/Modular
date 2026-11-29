@@ -93,6 +93,13 @@
                     <TextBlock Text="{Binding BuildWarning}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"
                                IsVisible="{Binding BuildWarning, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                     <WrapPanel IsEnabled="{Binding !IsWorking}">
+                        <Button Classes="accent" Command="{Binding InstallModsCommand}" Margin="0,0,8,8"
+                                ToolTip.Tip="Opens the installer with the selected mod archives and this game as the target.">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <mi:MaterialIcon Kind="PackageVariantPlus" Width="16" Height="16"/>
+                                <TextBlock Text="Install mods…"/>
+                            </StackPanel>
+                        </Button>
                         <Button Command="{Binding CheckUpdatesCommand}" Margin="0,0,8,8"
                                 ToolTip.Tip="Look for newer files of these mods on Nexus and mod.io, and install the ones you pick in place">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -132,6 +139,33 @@
                             <DataGridTextColumn Header="State" Binding="{Binding StateText}" Width="90"/>
                             <DataGridTextColumn Header="Installer" Binding="{Binding Installer}" Width="140"/>
                             <DataGridTextColumn Header="Installed" Binding="{Binding InstalledOn}" Width="110"/>
+                            <DataGridTemplateColumn Header="" Width="90">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:GameModRow">
+                                        <Button Command="{Binding $parent[DataGrid].((vm:GamePageViewModel)DataContext).ToggleModCommand}"
+                                                CommandParameter="{Binding}" Padding="6,4"
+                                                IsEnabled="{Binding !$parent[DataGrid].((vm:GamePageViewModel)DataContext).IsWorking}"
+                                                ToolTip.Tip="Enables or disables this mod and redeploys the game. A disabled mod stays installed.">
+                                            <TextBlock Text="{Binding ToggleLabel}" FontSize="12"/>
+                                        </Button>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="" Width="90">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:GameModRow">
+                                        <Button Command="{Binding $parent[DataGrid].((vm:GamePageViewModel)DataContext).RemoveModCommand}"
+                                                CommandParameter="{Binding}" Padding="6,4"
+                                                IsEnabled="{Binding !$parent[DataGrid].((vm:GamePageViewModel)DataContext).IsWorking}"
+                                                ToolTip.Tip="Uninstalls this mod and removes its files from the game folder.">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <mi:MaterialIcon Kind="Delete" Width="14" Height="14"/>
+                                                <TextBlock Text="Remove" FontSize="12"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                 </StackPanel>

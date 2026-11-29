@@ -116,7 +116,6 @@
                   GridLinesVisibility="Horizontal"
                   IsReadOnly="True">
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Changeset" Binding="{Binding ChangesetId}" Width="120"/>
                 <DataGridTextColumn Header="On" Binding="{Binding EnabledText}" Width="50"/>
                 <DataGridTextColumn Header="Mod" Binding="{Binding ModId}" Width="*"/>
                 <DataGridTextColumn Header="Game" Binding="{Binding Game}" Width="160"/>

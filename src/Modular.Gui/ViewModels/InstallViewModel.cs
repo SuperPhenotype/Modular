@@ -105,6 +105,20 @@ public partial class InstallViewModel : ViewModelBase
         _metadataCache = metadataCache;
     }
 
+    /// <summary>Selects a Steam game as the install target, once the game list has it.</summary>
+    public void SelectGame(int appId)
+    {
+        _pendingGame = appId;
+        if (DetectedGames.FirstOrDefault(g => g.AppId == appId) is { } game)
+        {
+            SelectedGame = game;
+            _pendingGame = null;
+        }
+    }
+
+    // A target asked for before the game list finished loading.
+    private int? _pendingGame;
+
     partial void OnSelectedGameChanged(GameDisplayModel? value)
     {
         if (value != null)
@@ -375,6 +389,8 @@ public partial class InstallViewModel : ViewModelBase
             }
 
             StatusMessage = $"Found {DetectedGames.Count} game(s)";
+            if (_pendingGame is { } pending)
+                SelectGame(pending);
         }
         catch (Exception ex)
         {

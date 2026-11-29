@@ -54,11 +54,15 @@ public class EnqueueDownloadsMessage
 /// </summary>
 public class SendToInstallerMessage
 {
-    public SendToInstallerMessage(IReadOnlyList<string> archivePaths, bool navigate = true)
+    public SendToInstallerMessage(IReadOnlyList<string> archivePaths, bool navigate = true, int? targetAppId = null)
     {
         ArchivePaths = archivePaths;
         Navigate = navigate;
+        TargetAppId = targetAppId;
     }
+
+    /// <summary>The Steam game to select as the install target, when the request came from that game's page.</summary>
+    public int? TargetAppId { get; }
 
     /// <summary>Whether to switch to the installer, or only add to its list.</summary>
     public bool Navigate { get; }

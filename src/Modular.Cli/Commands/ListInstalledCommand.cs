@@ -74,6 +74,24 @@ public class ListInstalledCommand : AsyncCommand<ListInstalledCommand.Settings>
                 return 0;
             }
 
+            // Names as every front end shows them (InstalledModsService), per game.
+            var names = new Dictionary<(string, string), string>();
+            var mods = new Modular.Core.Deployment.InstalledModsService(installService);
+            foreach (var key in installed.Select(c => c.GameKey).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                foreach (var mod in await mods.ListAsync(key, cts.Token))
+                    names[(key.ToLowerInvariant(), mod.ModId.ToLowerInvariant())] = mod.Name;
+            }
+            string ModCell(ChangesetRecord c)
+            {
+                if (c.ModId is null)
+                    return "[grey]-[/]";
+                var name = c.GameKey is { } k ? names.GetValueOrDefault((k.ToLowerInvariant(), c.ModId.ToLowerInvariant())) : null;
+                return name is null || string.Equals(name, c.ModId, StringComparison.Ordinal)
+                    ? Markup.Escape(c.ModId)
+                    : $"{Markup.Escape(name)} [grey]({Markup.Escape(c.ModId)})[/]";
+            }
+
             var table = new Table();
             table.AddColumn("Changeset");
             table.AddColumn("Mod");
@@ -85,7 +103,7 @@ public class ListInstalledCommand : AsyncCommand<ListInstalledCommand.Settings>
             {
                 table.AddRow(
                     Markup.Escape(changeset.ChangesetId),
-                    changeset.ModId != null ? Markup.Escape(changeset.ModId) : "[grey]-[/]",
+                    ModCell(changeset),
                     changeset.ArchivePath != null ? Markup.Escape(Path.GetFileName(changeset.ArchivePath)) : "[grey]-[/]",
                     changeset.TargetDirectory != null ? Markup.Escape(ShortenPath(changeset.TargetDirectory)) : "[grey]-[/]",
                     FormatDate(changeset.CreatedAtUtc));

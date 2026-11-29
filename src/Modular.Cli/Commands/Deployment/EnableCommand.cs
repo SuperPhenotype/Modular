@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Modular.Cli.Infrastructure;
+using Modular.Core.Deployment;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -91,47 +92,32 @@ public abstract class SetEnabledCommand : AsyncCommand<SetEnabledCommand.Setting
                 return 1;
             }
 
-            var known = await installService.Deployment.Mods.ListAsync(
-                installation.GameKey, enabledOnly: false, cts.Token);
+            var toggled = await new InstalledModsService(installService).SetEnabledAsync(
+                installation.InstallPath, settings.All ? null : settings.ModIds.ToList(), Enabled, cts.Token);
 
-            var requested = settings.All
-                ? known.Select(m => m.ModId).ToList()
-                : settings.ModIds.ToList();
-
-            var unknown = requested
-                .Where(id => !known.Any(m => string.Equals(m.ModId, id, StringComparison.OrdinalIgnoreCase)))
-                .ToList();
-
-            if (unknown.Count > 0)
+            if (toggled.Unknown.Count > 0)
             {
                 AnsiConsole.MarkupLine(
-                    $"[red]Not installed for this game:[/] {Markup.Escape(string.Join(", ", unknown))}");
+                    $"[red]Not installed for this game:[/] {Markup.Escape(string.Join(", ", toggled.Unknown))}");
                 AnsiConsole.MarkupLine("[grey]Run 'modular order list --game <g>' to see the mod ids.[/]");
                 return 1;
             }
 
-            var already = known
-                .Where(m => m.Enabled == Enabled &&
-                            requested.Contains(m.ModId, StringComparer.OrdinalIgnoreCase))
-                .Select(m => m.DisplayName ?? m.ModId)
-                .ToList();
-            var changing = requested.Count - already.Count;
-
-            if (changing == 0)
+            var already = toggled.AlreadySet;
+            var changing = toggled.Changed;
+            if (toggled.Deployment is null && toggled.Error is null)
             {
+                var count = already.Count;
                 AnsiConsole.MarkupLine(
-                    $"[grey]Nothing to change: {(requested.Count == 1 ? "the mod is" : $"all {requested.Count} are")} " +
+                    $"[grey]Nothing to change: {(count == 1 ? "the mod is" : $"all {count} are")} " +
                     $"already {verb}d.[/]");
                 return 0;
             }
 
-            var result = await installService.Deployment.SetEnabledAsync(
-                installation, requested, Enabled, cts.Token);
-
-            if (!result.Success)
+            if (!toggled.Success || toggled.Deployment is not { } result)
             {
                 AnsiConsole.MarkupLine(
-                    $"[red]Deploy failed, nothing was {verb}d:[/] {Markup.Escape(result.Error ?? "unknown error")}");
+                    $"[red]Deploy failed, nothing was {verb}d:[/] {Markup.Escape(toggled.Error ?? "unknown error")}");
                 return 1;
             }
 
