@@ -25,10 +25,21 @@
                 </Button>
                 <TextBlock Text="Profiles" Classes="h2" VerticalAlignment="Center"/>
             </StackPanel>
-            <Border Classes="card" Padding="14" VerticalAlignment="Top">
-                <TextBlock TextWrapping="Wrap"
-                           Text="Profiles are managed per game. Open a game on the Games tab and use its Profiles section to save the game's mod configuration as a named loadout, such as Solo or Multiplayer, and to activate another. Each profile is restored exactly as it was last saved. A snapshot can also be made into a profile from the Snapshots page."/>
-            </Border>
+            <ScrollViewer>
+                <StackPanel Spacing="10" MaxWidth="900" HorizontalAlignment="Left">
+                    <Border Classes="card" Padding="14">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Game" Classes="eyebrow"/>
+                            <ComboBox ItemsSource="{Binding Profiles.Games}" SelectedItem="{Binding Profiles.SelectedGame}"
+                                      MinWidth="320" PlaceholderText="Select a game"
+                                      ToolTip.Tip="The game whose profiles are shown below"/>
+                            <TextBlock Text="{Binding Profiles.Message}" Classes="caption" TextWrapping="Wrap"
+                                       IsVisible="{Binding Profiles.Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                        </StackPanel>
+                    </Border>
+                    <ContentControl Content="{Binding Profiles.ProfilesForGame}"/>
+                </StackPanel>
+            </ScrollViewer>
         </DockPanel>
 
         <!-- Sub-page: Plugins (Developer) -->
@@ -58,7 +69,7 @@
                                 <mi:MaterialIcon Kind="AccountGroup" Classes="glyph"/>
                                 <TextBlock Text="Profiles" Classes="h2" VerticalAlignment="Center"/>
                             </StackPanel>
-                            <TextBlock Grid.Column="1" Text="Per-game mod loadouts"
+                            <TextBlock Grid.Column="1" Text="Save and activate mod loadouts for each game"
                                        FontSize="12" Opacity="0.6" VerticalAlignment="Center" Margin="15,0,0,0"/>
                             <mi:MaterialIcon Grid.Column="2" Kind="ChevronRight" Width="24" Height="24" Opacity="0.5"/>
                         </Grid>

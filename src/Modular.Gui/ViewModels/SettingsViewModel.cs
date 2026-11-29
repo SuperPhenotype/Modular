@@ -135,6 +135,9 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _showProfilesPage;
 
+    /// <summary>Settings → Profiles: every game's profiles.</summary>
+    public SettingsProfilesViewModel? Profiles { get; }
+
     [ObservableProperty]
     private bool _showPluginsPage;
 
@@ -198,8 +201,10 @@ public partial class SettingsViewModel : ViewModelBase
         NexusLogin nexusLogin,
         DiagnosticService diagnosticService,
         TelemetryService telemetryService,
-        PluginsViewModel pluginsViewModel)
+        PluginsViewModel pluginsViewModel,
+        SettingsProfilesViewModel profiles)
     {
+        Profiles = profiles;
         _configService = configService;
         _settings = settings;
         _dialogService = dialogService;
@@ -321,6 +326,8 @@ public partial class SettingsViewModel : ViewModelBase
     {
         ShowMainSettings = value == "Main";
         ShowProfilesPage = value == "Profiles";
+        if (ShowProfilesPage)
+            _ = Profiles?.LoadGamesAsync();
         ShowPluginsPage = value == "Plugins";
     }
 

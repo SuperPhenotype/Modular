@@ -62,26 +62,6 @@ public partial class GamePageViewModel : ViewModelBase
         if (!game.IsShortcut && owner is not null)
             Versions = new GameVersionsViewModel((uint)game.AppId, game.DisplayName, dialogs, owner.Snapshots, owner.InstallService,
                 onModsChanged: () => _ = LoadModsAsync());
-        if (owner is { Database: { } db, Snapshots: { } snapshots, InstallService: { } install })
-        {
-            Profiles = new GameProfilesViewModel(ProfileGameAsync, new Modular.Core.Profiles.GameProfileService(db, snapshots, install),
-                snapshots, dialogs, () => _ = LoadModsAsync());
-        }
-    }
-
-    /// <summary>The game's profiles (named loadouts), once it has a mod key.</summary>
-    public GameProfilesViewModel? Profiles { get; }
-
-    /// <summary>The game as profiles need it; null until Modular manages mods for it.</summary>
-    private async Task<Modular.Core.Profiles.ProfileGame?> ProfileGameAsync()
-    {
-        var key = await GameKeyAsync();
-        if (key is null)
-            return null;
-        var folder = Game.IsShortcut
-            ? Directory.Exists(Game.InstallDirectory) ? Game.InstallDirectory : Path.GetDirectoryName(Game.InstallPath) ?? Game.InstallPath
-            : Modular.Core.Depots.SteamAppManifest.Find((uint)Game.AppId)?.InstallPath ?? Game.InstallPath;
-        return new Modular.Core.Profiles.ProfileGame(key, Game.IsShortcut ? 0 : Game.AppId, Game.DisplayName, folder);
     }
 
     /// <summary>The version browser (Steam games only).</summary>

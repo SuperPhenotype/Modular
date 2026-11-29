@@ -79,10 +79,6 @@
                 </Border>
             </Grid>
 
-            <!-- Profiles: named loadouts -->
-            <ContentControl Content="{Binding Profiles}"
-                            IsVisible="{Binding Profiles, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-
             <!-- Versions (Steam games) -->
             <ContentControl Content="{Binding Versions}"
                             IsVisible="{Binding Versions, Converter={x:Static ObjectConverters.IsNotNull}}"/>

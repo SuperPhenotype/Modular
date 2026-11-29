@@ -331,6 +331,7 @@ sealed class Program
         services.AddTransient<MainWindowViewModel>();
         services.AddTransient<ModListViewModel>();
         services.AddTransient<DownloadQueueViewModel>();
+        services.AddTransient<SettingsProfilesViewModel>();
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<GameBananaViewModel>();
         services.AddTransient<LibraryViewModel>();

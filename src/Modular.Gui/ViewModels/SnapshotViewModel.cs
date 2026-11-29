@@ -359,12 +359,12 @@ public partial class SnapshotViewModel : ViewModelBase
                         $"Assign this snapshot to profile {existing.Name}?\n\nThe profile's current state remains in the snapshot history."))
                     return;
                 await _profiles.AttachSnapshotAsync(existing.ProfileId, snapshot.SnapshotId);
-                StatusMessage = $"Assigned this snapshot to profile {existing.Name}. Activate the profile from the game's page to apply it.";
+                StatusMessage = $"Assigned this snapshot to profile {existing.Name}. Activate the profile under Settings → Profiles to apply it.";
             }
             else
             {
                 var created = await _profiles.CreateFromSnapshotAsync(gameKey, snapshot.SnapshotId, name);
-                StatusMessage = $"Created profile {created.Name} from this snapshot. Activate it from the game's page to apply it.";
+                StatusMessage = $"Created profile {created.Name} from this snapshot. Activate it under Settings → Profiles to apply it.";
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
